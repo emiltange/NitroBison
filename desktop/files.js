@@ -24,8 +24,8 @@ export async function directoryAccess(rootPath) {
   localDirectoryPath(root);
   const rootStat = await fs.lstat(root);
   if (!sameEntry(selected, rootStat)) throw new Error('The selected directory changed. Choose it again.');
-  // A FAT-style virtual drive (Google Drive) reports no links and a 1980 drive root; its folder IDs change on restart.
-  const virtualDrive = rootStat.nlink === 0 && (await fs.lstat(path.parse(root).root).catch(() => null))?.birthtimeMs < Date.UTC(1980, 0, 2);
+  // A FAT-style virtual drive (Google Drive) reports no links and its drive root is dated exactly 1980-01-01 (FAT); its folder IDs change on restart.
+  const virtualDrive = rootStat.nlink === 0 && (await fs.lstat(path.parse(root).root).catch(() => null))?.birthtimeMs === Date.UTC(1980, 0, 1);
   const contained = (target, relative) => {
     const fromRoot = path.relative(root, target);
     if (!fromRoot || fromRoot === '..' || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot)) {

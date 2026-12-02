@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { inspectDirectory, oneDriveRoots, sameRoot, syncLinkedFolders } from '../desktop/linked-folders.js';
+import { directoryAccess } from '../desktop/files.js';
 
 const note = (overrides = {}) => ({ id: 'one', title: 'Welcome', folder: 'Work', content: '# Hello\n', updatedAt: 1, ...overrides });
 const snapshot = (notes = [note()], folders = []) => ({ notes, folders });
@@ -235,6 +236,12 @@ test('on a real disk a root with a new ID is replaced even when its creation tim
   await fs.writeFile(file, JSON.stringify({ ...state, identity: { ...state.identity, ino: 1 } }));
   await assert.rejects(syncLinkedFolders(snapshot([note({ content: 'new' })]), bindings, profile), /replaced/i);
   assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), '# Hello\n');
+});
+
+test('an ordinary local folder is never treated as a virtual drive', async t => {
+  const { root } = await fixture(t);
+  const [folder, drive] = await Promise.all([fs.lstat(root), fs.lstat(path.parse(root).root)]);
+  assert.equal((await directoryAccess(root)).identity.virtualDrive, false, JSON.stringify({ nlink: folder.nlink, rootBirth: drive.birthtimeMs }));
 });
 
 test('a Google Drive root renumbered after a restart is recognised by its creation time', () => {

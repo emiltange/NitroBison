@@ -1,5 +1,9 @@
 # Changelog
 
+## NitroBison 1.6.10
+
+- Google Drive's virtual drive is recognised only by its exact 1980-01-01 drive date, so drives without a recorded date keep the strict folder-ID check for linked folders.
+
 ## NitroBison 1.6.9
 
 - Linked folders recognise Google Drive's virtual drive more precisely, so drives that only resemble it keep the strict folder-ID check.
