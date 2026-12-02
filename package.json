@@ -1,6 +1,6 @@
 {
   "name": "nitrobison-markdown",
-  "version": "1.6.5",
+  "version": "1.6.6",
   "description": "Offline-first Markdown workspace with connected notes, graphs and optional cloud sync.",
   "author": "NitroBison contributors",
   "main": "desktop/main.js",
@@ -27,13 +27,15 @@
     "@capacitor/core": "^8.6.3",
     "@capacitor/filesystem": "^8.1.5",
     "@capacitor/share": "^8.0.3",
+    "@capawesome/capacitor-google-sign-in": "^0.1.4",
     "dompurify": "^3.3.0",
     "marked": "^17.0.0",
     "mermaid": "^12.3.0"
   },
   "overrides": {
     "@electron/universal": "^3.0.6",
-    "minimatch@>=7.0.0 <11.0.1": "^11.0.9"
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.9",
+    "tar": "^8.0.5"
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.3",
@@ -79,6 +81,23 @@
       "target": "dmg",
       "category": "public.app-category.productivity",
       "icon": "desktop/icons/icon.icns"
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "NitroBison.Markdown",
+        "description": "Markdown document",
+        "role": "Editor"
+      },
+      {
+        "ext": "txt",
+        "name": "NitroBison.Text",
+        "description": "Text document",
+        "role": "Editor"
+      }
+    ]
   }
 }

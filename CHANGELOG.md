@@ -1,5 +1,13 @@
 # Changelog
 
+## NitroBison 1.6.6
+
+- **Open Markdown and text files with NitroBison:** the Windows installer registers `.md`, `.markdown` and `.txt`, so NitroBison appears under **Open with**. Opening a file imports it as a note and opens it, also while NitroBison is already running. Files over 10 MB are refused.
+- **Checklist:** a personal checklist under Library, kept on this device and outside every workspace, backup and sync.
+- **Phones:** opening the menu no longer leaves the on-screen keyboard covering it.
+- **Google Drive on Android:** sign-in now uses Android's own account picker, so Drive sync works in the Android app.
+- Patched build-tool advisories (`cross-spawn`, `tar`).
+
 ## NitroBison 1.6.5
 
 - Subfolders now appear nested under their parent folder in the sidebar tree instead of as separate `Parent/Child` rows.

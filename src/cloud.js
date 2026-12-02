@@ -223,8 +223,34 @@ function serializeSnapshot(snapshot) {
   return text;
 }
 
+// NitroBison's own public Web client ID, prefilled in the Android app so users don't paste one.
+export const BUILT_IN_GOOGLE_CLIENT_ID = '84815850154-l667appih6ovgl241je31iouqqiiqp7o.apps.googleusercontent.com';
+const isAndroidApp = () => globalThis.Capacitor?.isNativePlatform?.() === true && globalThis.Capacitor.getPlatform?.() === 'android';
+
+// Google blocks OAuth inside app WebViews, so the Android app signs in through the system account picker.
+async function androidGoogleToken(clientId) {
+  const { GoogleSignIn } = await import('@capawesome/capacitor-google-sign-in');
+  let result;
+  try {
+    await GoogleSignIn.initialize({ clientId, scopes: GOOGLE_SCOPE.split(' ') });
+    result = await GoogleSignIn.signIn();
+  } catch (error) {
+    throw failure(error?.code === 'SIGN_IN_CANCELED' ? 'Google sign-in was cancelled.' : `Google sign-in failed: ${error?.message || 'unknown error'}. Check that NitroBison's Android OAuth client exists for this app.`, 'CLOUD_AUTH');
+  }
+  if (!result?.accessToken) throw failure('Google did not grant Drive access. Reconnect and allow access to NitroBison files.', 'CLOUD_AUTH');
+  // The plugin reports neither lifetime nor granted scopes; ask Google instead of assuming them (POST keeps the token out of URLs).
+  let info;
+  try {
+    const response = await fetch('https://oauth2.googleapis.com/tokeninfo', { method: 'POST', body: new URLSearchParams({ access_token: result.accessToken }), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+    info = response.ok ? await response.json() : null;
+  } catch { info = null; }
+  if (!info) throw failure('Google sign-in could not be verified. Check your network and try again.', 'CLOUD_AUTH');
+  return tokenDetails({ access_token: result.accessToken, token_type: 'Bearer', expires_in: info.expires_in, scope: info.scope }, GOOGLE_SCOPE);
+}
+
 export async function authorizeGoogle(clientId) {
   if (typeof clientId !== 'string' || !clientId.trim() || clientId.length > 256 || !/^[A-Za-z0-9._-]+$/.test(clientId.trim())) throw failure('Enter a Google public OAuth client ID, never a client secret.', 'CLOUD_CONFIG');
+  if (isAndroidApp()) { online(); return androidGoogleToken(clientId.trim()); }
   const native = globalThis.window?.nitrobisonDesktop?.isDesktop === true;
   if (!native) {
     if (typeof window === 'undefined' || !window.location?.origin || !/^https?:$/.test(window.location.protocol)) throw failure('Google authentication requires HTTPS or localhost development.', 'CLOUD_CONFIG');

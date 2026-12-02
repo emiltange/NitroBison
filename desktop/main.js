@@ -7,6 +7,7 @@ import { directoryAccess, exportMarkdown, createFolderDirectory } from './files.
 import { inspectDirectory, syncLinkedFolders } from './linked-folders.js';
 import { generateAI, chatAI } from '../src/ai.js';
 import { loadAISettings, saveAISettings } from './ai-settings.js';
+import { readOpenedFiles } from './opened-files.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.enableSandbox();
@@ -18,6 +19,7 @@ let window;
 let authorization;
 let aiGeneration;
 let fileWrites = Promise.resolve();
+let openedFiles = [];
 let pendingFileWrites = 0;
 const windowsTitlebar = process.platform === 'win32';
 const titlebarHeight = 66;
@@ -58,6 +60,14 @@ function openExternal(url) {
   } catch { /* Invalid navigation remains blocked. */ }
 }
 
+// The page pulls queued files when it is ready, so files opened before it loads are not lost.
+async function queueOpenedFiles(argv, cwd) {
+  const files = await readOpenedFiles(argv, cwd);
+  if (!files.length) return;
+  openedFiles.push(...files);
+  window?.webContents.send('desktop:files-opened');
+}
+
 async function createWindow() {
   const darkTheme = nativeTheme.shouldUseDarkColors;
   const win = new BrowserWindow({
@@ -94,7 +104,7 @@ async function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } });
+  app.on('second-instance', (_event, argv, workingDirectory) => { void queueOpenedFiles(argv, workingDirectory); if (window) { if (window.isMinimized()) window.restore(); window.show(); window.focus(); } });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   app.on('activate', () => { if (!window && app.isReady()) void createWindow(); });
   app.on('before-quit', () => { authorization?.abort(new Error('Sign-in cancelled.')); aiGeneration?.abort(); });
@@ -155,6 +165,8 @@ if (!app.requestSingleInstanceLock()) {
       });
       return result.response === 1;
     });
+    handle('desktop:take-opened-files', () => openedFiles.splice(0));
+    await queueOpenedFiles(process.argv);
     await createWindow();
   }).catch(error => { dialog.showErrorBox('Cannot start NitroBison', error.message); app.quit(); });
 }

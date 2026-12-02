@@ -7,7 +7,7 @@ import './ai-chat.css';
 import './modern-write.css';
 import './graph-filter.css';
 import { openWorkspace } from './workspace.js';
-import { connectCloud, importMarkdownFiles, exportMarkdownFolder as exportFolder } from './cloud.js';
+import { connectCloud, importMarkdownFiles, exportMarkdownFolder as exportFolder, BUILT_IN_GOOGLE_CLIENT_ID } from './cloud.js';
 import { installApp, registerOffline } from './install.js';
 import { isAndroid, shareFile } from './native-save.js';
 import { renderMarkdown } from './markdown.js';
@@ -21,6 +21,7 @@ import { isFolderHidden } from './folder-preferences.js';
 import { findAICommand, generateAI, testAIConnection, validateAIConfig, isAIConfigured } from './ai.js';
 import { readAISettings, writeAISettings } from './ai-settings.js';
 import { version as APP_VERSION } from '../package.json';
+import { readChecklist, writeChecklist, MAX_ITEM_LENGTH } from './checklist.js';
 import { AI_PROVIDER_CATALOG, createAIChatController } from './ai-chat.js';
 import { readProperties, withProperties, propertiesBody, withPropertiesBody, NOTE_STATUSES, statusLabel, addDays } from './collections.js';
 import { renderCollections, NOTE_LAYOUTS, todayDate } from './views.js';
@@ -291,7 +292,7 @@ function buildShell() {
   $('#app').innerHTML = `<div class="workspace-shell">
     <nav class="app-rail" aria-label="Primary navigation"><a class="brand-mark" href="${html(location.pathname + location.search)}" data-action="home" aria-label="NitroBison home"><img src="/logo.png" alt="" /></a><div class="rail-main">${button('home', 'Home', 'home')}${button('notes', 'Notes', 'notes')}${button('graph', 'Knowledge graph', 'graph')}</div><div class="rail-bottom">${button('tags', 'Find tag usage', 'hash')}${nativeDesktop ? '' : button('install', 'Install NitroBison', 'download')}${button('settings', 'Settings', 'settings')}</div></nav>
     <header class="topbar"><div class="topbar-brand">${button('sidebar', 'Toggle note browser', 'menu', 'aria-controls="sidebar" aria-expanded="false"')}<a href="${html(location.pathname + location.search)}" data-action="home" class="wordmark" aria-label="NitroBison home">NitroBison<span class="brand-period">.</span></a><span class="brand-divider"></span><button type="button" id="workspace-label" class="topbar-workspace-btn" data-action="workspace-menu" aria-haspopup="menu">Personal workspace</button></div><nav id="views-topbar-navigation" class="topbar-menu" aria-label="Views navigation" hidden></nav></header>
-    <aside class="sidebar" id="sidebar" aria-label="Note browser"><button type="button" class="sidebar-workspace-switcher" id="sidebar-workspace-btn" data-action="workspace-menu" aria-haspopup="menu"><span class="sidebar-workspace-badge" id="sidebar-workspace-badge">P</span><span class="sidebar-workspace-name" id="sidebar-workspace-name">Personal workspace</span>${icon('chevrons')}</button><label class="search-box">${icon('search')}<input id="search" type="search" placeholder="Search or jump…" autocomplete="off" aria-label="Search notes" /><kbd>Ctrl+K</kbd></label><div class="sidebar-quick-actions"><button class="sidebar-action" data-action="home">${icon('home')}<span>Home</span></button><button class="sidebar-action" data-action="ai-chat">${icon('ai')}<span>NitroBison AI</span></button><button class="sidebar-action" data-action="new-note">${icon('new-page')}<span>New page</span></button><button class="sidebar-action" data-action="all-notes">${icon('book')}<span>Library</span><small id="note-count"></small></button><button class="sidebar-action" data-action="views">${icon('views')}<span>Task views</span></button></div><div class="sidebar-section"><span class="fb-eyebrow" id="browser-heading">Folders &amp; pages</span>${button('new-folder', 'Create folder', 'folder-plus')}</div><div id="note-tree" class="note-tree"></div><div class="sidebar-footer"><span class="local-indicator"><span class="status-dot"></span><span id="save-status" role="status">Opening vault…</span></span></div><div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0" aria-valuemin="${SIDEBAR_MIN}" aria-valuemax="${SIDEBAR_MAX}"></div></aside>
+    <aside class="sidebar" id="sidebar" aria-label="Note browser"><button type="button" class="sidebar-workspace-switcher" id="sidebar-workspace-btn" data-action="workspace-menu" aria-haspopup="menu"><span class="sidebar-workspace-badge" id="sidebar-workspace-badge">P</span><span class="sidebar-workspace-name" id="sidebar-workspace-name">Personal workspace</span>${icon('chevrons')}</button><label class="search-box">${icon('search')}<input id="search" type="search" placeholder="Search or jump…" autocomplete="off" aria-label="Search notes" /><kbd>Ctrl+K</kbd></label><div class="sidebar-quick-actions"><button class="sidebar-action" data-action="home">${icon('home')}<span>Home</span></button><button class="sidebar-action" data-action="ai-chat">${icon('ai')}<span>NitroBison AI</span></button><button class="sidebar-action" data-action="new-note">${icon('new-page')}<span>New page</span></button><button class="sidebar-action" data-action="all-notes">${icon('book')}<span>Library</span><small id="note-count"></small></button><button class="sidebar-action" data-action="checklist">${icon('check')}<span>Checklist</span></button><button class="sidebar-action" data-action="views">${icon('views')}<span>Task views</span></button></div><div class="sidebar-section"><span class="fb-eyebrow" id="browser-heading">Folders &amp; pages</span>${button('new-folder', 'Create folder', 'folder-plus')}</div><div id="note-tree" class="note-tree"></div><div class="sidebar-footer"><span class="local-indicator"><span class="status-dot"></span><span id="save-status" role="status">Opening vault…</span></span></div><div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0" aria-valuemin="${SIDEBAR_MIN}" aria-valuemax="${SIDEBAR_MAX}"></div></aside>
     <main id="main" class="main-workspace" tabindex="-1"><div id="error-banner" class="error-banner" role="alert" hidden><span id="error-text"></span><button id="retry-error" class="fb-btn fb-btn--secondary">Try again</button><button class="fb-icon-btn" data-action="dismiss-error" aria-label="Dismiss error">×</button></div><div id="sample-banner" class="sample-banner" hidden><span class="fb-pill">Sample vault</span><span>A few ideas to help you find your feet. Make them yours.</span></div><div id="note-view" class="note-view"><div class="note-toolbar"><div class="breadcrumb" id="breadcrumb"></div><div class="note-toolbar-actions"><div class="view-switch" role="group" aria-label="Note display mode"><button data-mode="edit" aria-pressed="false">Write (Markdown)</button><button data-mode="modern" aria-pressed="false" title="Notion-style slash-command block editor (Experimental)">Modern write <span class="mode-badge" aria-hidden="true">Exp</span></button><button data-mode="preview" aria-pressed="true">Read</button><button data-mode="split" aria-pressed="false">Split</button></div>${button('note-details', 'Toggle outline and backlinks', 'panel', 'aria-controls="context-panel" aria-expanded="false"')}${button('export-note', 'Export note as Markdown', 'download')}${button('delete-note', 'Delete note', 'trash')}</div></div><div class="note-heading"><div class="note-tagbar" id="note-tagbar"><span id="tag-chips" class="note-tag-chips"></span><input id="tag-input" class="tag-input" placeholder="Add tag…" maxlength="60" autocomplete="off" aria-label="Add a tag" /></div><label class="sr-only" for="note-title">Note title</label><input id="note-title" class="note-title" placeholder="Untitled note" maxlength="200" /><div class="note-metadata"><span id="note-date"></span><span>·</span><span id="word-count"></span><span id="role-indicator" class="fb-pill" hidden>Read-only</span><label class="note-folder-label">Folder <select id="note-folder" aria-label="Move note to folder"></select></label></div></div><div class="note-content" data-mode="preview"><section class="editor-pane" aria-label="Markdown editor"><div class="pane-label">Markdown <span>Plain text. Endless possibility.</span></div><textarea id="editor" aria-label="Markdown content" spellcheck="true" placeholder="Start with a thought…"></textarea></section><section id="modern-editor" class="modern-editor-host" aria-label="Modern write block editor"></section><article id="preview" class="markdown-body" aria-label="Rendered note"></article></div><footer class="note-footer"><span>${icon('book')} <span id="note-footer-label">A little more connected.</span></span><span>Markdown, made yours.</span></footer></div><div id="graph-view" class="graph-view" hidden></div><div id="empty-view" class="empty-view" hidden><div class="empty-symbol">${icon('notes')}</div><span class="fb-eyebrow">Room for something new</span><h2>No notes yet.</h2><p>A thought, a question, a little spark.<br />Your next idea can start right here.</p><button class="fb-btn fb-btn--primary" data-action="new-note">${icon('plus')}Create your first note</button></div></main>
     <aside id="context-panel" class="context-panel" aria-label="Note connections"><div class="context-title"><span class="fb-eyebrow">Note details</span>${button('note-details', 'Close note details', 'close')}</div><div id="outline"></div><details class="context-section" id="note-tags"><summary>Tags <span id="tag-count" class="fb-pill">0</span></summary><div id="tag-list" class="note-tags"></div></details><details class="context-section" id="linked-documents"><summary>Linked documentation <span id="connection-count" class="fb-pill">0</span></summary><h3 class="fb-heading">References <span id="outgoing-count" class="fb-meta"></span></h3><div id="outgoing-links"></div><h3 class="fb-heading">Backlinks <span id="backlink-count" class="fb-meta"></span></h3><div id="backlinks"></div></details><button class="fb-btn fb-btn--secondary context-link-action" data-action="link-note">${icon('link')}Link documentation</button><section class="context-revise-section" data-revise-section aria-labelledby="context-revise-heading"><div class="context-revise-header"><span class="fb-eyebrow" id="context-revise-heading">Revise Page</span><span class="fb-pill">AI</span></div><p class="context-revise-copy">Send this note’s Markdown with a change request and review every edit before applying.</p><button type="button" class="fb-btn fb-btn--secondary context-revise-btn" data-action="ai-revise">${icon('ai')}Revise page with AI</button></section><div class="context-tip"><span class="fb-eyebrow">Connected ideas</span><p>Use <code>[[a note title]]</code> or Link documentation to connect notes. Add <code>#topic</code> tags to organize them.</p></div></aside>
   </div><div id="announcement" class="announcement" role="status" aria-live="polite"></div><dialog id="modal" class="fb-dialog"></dialog><input id="markdown-files" type="file" accept=".md,text/markdown" multiple hidden /><input id="markdown-folder" type="file" webkitdirectory multiple hidden /><input id="backup-file" type="file" accept=".json,application/json" hidden />`;
@@ -1176,6 +1177,36 @@ function showDialog(title, eyebrow, body, footer = '') {
   if (!modal.open) modal.showModal();
   return modal;
 }
+function checklistDialog() {
+  const modal = showDialog('Checklist', 'Personal · this device', `
+    <form id="checklist-form" class="checklist-add"><input id="checklist-input" maxlength="${MAX_ITEM_LENGTH}" placeholder="Add an item…" aria-label="New checklist item" autocomplete="off" /><button type="submit" class="fb-btn fb-btn--primary">${icon('plus')}Add</button></form>
+    <ul id="checklist-items" class="checklist-items"></ul>
+    <p class="fb-meta">Kept on this device only: not part of any workspace, backup or sync.</p>`);
+  let items = readChecklist();
+  const list = $('#checklist-items', modal);
+  const save = next => { writeChecklist(next); items = next; render(); };
+  const render = () => {
+    list.innerHTML = items.map(item => `<li class="checklist-item${item.done ? ' is-done' : ''}"><label><input type="checkbox" data-checklist-toggle="${html(item.id)}" ${item.done ? 'checked' : ''} /><span>${html(item.text)}</span></label><button type="button" class="fb-icon-btn" data-checklist-remove="${html(item.id)}" aria-label="Remove ${html(item.text)}">×</button></li>`).join('')
+      || '<li class="context-empty">Nothing on your list yet.</li>';
+  };
+  $('#checklist-form', modal).addEventListener('submit', event => {
+    event.preventDefault();
+    const input = $('#checklist-input', modal);
+    const text = input.value.trim();
+    if (!text) return;
+    save([...items, { id: crypto.randomUUID(), text, done: false }]);
+    input.value = '';
+  });
+  list.addEventListener('change', event => {
+    const id = event.target.dataset.checklistToggle;
+    if (id) save(items.map(item => item.id === id ? { ...item, done: event.target.checked } : item));
+  });
+  list.addEventListener('click', event => {
+    const id = event.target.closest('[data-checklist-remove]')?.dataset.checklistRemove;
+    if (id) save(items.filter(item => item.id !== id));
+  });
+  render();
+}
 function showWorkspaceMenu(trigger) {
   const menu = $('#workspace-menu');
   const list = workspace.workspaces;
@@ -1416,9 +1447,9 @@ function settingsDialog(section = 'overview', page = null) {
           <li>Return to the app's <b>Overview</b> and copy its <b>Application (client) ID</b> into the field below. Set the tenant to <code>consumers</code> for personal-only, <code>common</code> for a mixed registration, or your Directory (tenant) ID for a single organization. Work/school app-folder sync is unverified and may be blocked by tenant policy.</li>
           <li>Press <b>Connect account</b>, finish Microsoft sign-in, then press <b>Sync personal vault</b>. OneDrive needs to be provisioned for that account. The vault is stored in this app's folder, not an arbitrary SharePoint or Teams library.</li>
         </ol></details>
-        <label class="fb-field">Public application client ID<input name="clientId" required value="${html(config.clientId || '')}" autocomplete="off" placeholder="Paste the client ID from your app registration" /></label>
+        <label class="fb-field">Public application client ID<input name="clientId" required value="${html(config.clientId || (provider === 'google' && isAndroid() ? BUILT_IN_GOOGLE_CLIENT_ID : ''))}" autocomplete="off" placeholder="Paste the client ID from your app registration" /></label>
         <label id="microsoft-tenant-field" class="fb-field" hidden>Microsoft tenant<input name="tenant" value="${html(config.tenant || 'common')}" placeholder="common" disabled /><span class="fb-meta"><code>consumers</code>: personal-only; <code>common</code>: mixed sign-in; <code>organizations</code> or tenant ID: work/school sign-in. Match the registration. Work/school app-folder access is unverified; sign-in alone is not proof of sync support.</span></label>
-        <p class="fb-meta">Connect while online and ${nativeDesktop ? 'complete sign-in in your system browser' : 'allow popups'}. Client IDs are public identifiers, not passwords. Tokens stay in memory: reconnect after reopening NitroBison. Sync covers the whole personal vault; it does not browse arbitrary shared/team drives.</p>
+        <p class="fb-meta">Connect while online and ${nativeDesktop ? 'complete sign-in in your system browser' : isAndroid() ? 'pick your Google account when Android asks' : 'allow popups'}. Client IDs are public identifiers, not passwords. Tokens stay in memory: reconnect after reopening NitroBison. Sync covers the whole personal vault; it does not browse arbitrary shared/team drives.</p>
         <div class="form-actions"><button class="fb-btn fb-btn--secondary">${cloudConnection ? 'Reconnect account' : 'Connect account'}</button>${nativeDesktop ? '<button class="fb-btn fb-btn--text" type="button" id="cancel-native-auth" hidden>Cancel sign-in</button>' : ''}</div>
       </form>
       <div class="cloud-connected"><p class="fb-body" id="cloud-state"></p><div class="form-actions"><button class="fb-btn fb-btn--primary" id="sync-cloud" disabled>${readonly() ? 'Refresh read-only vault' : 'Sync personal vault'}</button><button class="fb-btn fb-btn--secondary" id="disconnect-cloud" ${!cloudConnection ? 'disabled' : ''}>Disconnect</button></div></div>
@@ -1806,6 +1837,20 @@ async function importMarkdown(event) {
     notice(`${count} Markdown note${count === 1 ? '' : 's'} imported. Existing notes were not overwritten.`);
   });
 }
+// Files opened from Windows (Open with / default app) become notes, then the first one opens.
+async function importOpenedFiles() {
+  const files = await nativeDesktop.takeOpenedFiles();
+  if (!files.length) return;
+  for (const file of files.filter(item => item.error)) notice(`${file.name} ${file.error}`);
+  const readable = files.filter(item => !item.error);
+  if (!readable.length) return;
+  if (readonly()) { notice('This vault is read-only, so the opened file was not added.'); return; }
+  const before = new Set(notes().map(note => note.id));
+  const imported = await importMarkdownFiles(readable.map(item => new File([item.content], item.name.replace(/\.(markdown|txt)$/i, '.md'))));
+  await workspace.importNotes(imported.notes, imported.folders);
+  const added = notes().find(note => !before.has(note.id));
+  if (added) openNote(added.id);
+}
 async function restoreBackup(event) {
   const file = event.target.files[0];
   event.target.value = '';
@@ -1896,11 +1941,13 @@ async function handleClick(event) {
   else if (action === 'insert-list-db') insertInlineListDatabase();
   else if (action === 'export-record') { const note = notes().find(item => item.id === control.dataset.id); if (note) { download(`${filename(note.title)}.md`, note.content, 'text/markdown;charset=utf-8'); notice('Original Markdown note exported with its properties.'); } }
   else if (action === 'graph') { view = 'graph'; $('.workspace-shell').classList.remove('sidebar-open', 'context-open'); renderChrome(); syncRoute(); }
+  else if (action === 'checklist') { $('.workspace-shell').classList.remove('sidebar-open'); syncSidebarToggle(); checklistDialog(); }
   else if (action === 'sidebar') {
     const shell = $('.workspace-shell');
     const opened = sidebarDesktop.matches ? !shell.classList.toggle('sidebar-closed') : shell.classList.toggle('sidebar-open');
     syncSidebarToggle();
-    if (opened) (view === 'graph' ? $('#graph-navigation input[type="search"]') : view === 'views' ? $('#views-side-navigation select, #views-side-navigation button') : $('#search'))?.focus();
+    if (opened && !matchMedia('(pointer: fine)').matches) document.activeElement?.blur(); // touch: a focused text field would keep the on-screen keyboard over the menu
+    else if (opened) (view === 'graph' ? $('#graph-navigation input[type="search"]') : view === 'views' ? $('#views-side-navigation select, #views-side-navigation button') : $('#search'))?.focus();
   }
   else if (action === 'note-details') {
     const shell = $('.workspace-shell');
@@ -2046,6 +2093,7 @@ async function start() {
     try { aiSettings = await readAISettings(nativeDesktop); } catch (error) { report(error); }
     workspace.subscribe(() => { renderChrome(); void syncDeviceFolders(); });
     readRoute();
+    if (nativeDesktop?.takeOpenedFiles) { nativeDesktop.onFilesOpened(() => void run(importOpenedFiles)); void run(importOpenedFiles); }
     void syncDeviceFolders();
     registerOffline(message => { if (message) notice(message); });
   } catch (error) {

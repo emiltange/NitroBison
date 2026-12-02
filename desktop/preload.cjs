@@ -17,4 +17,6 @@ contextBridge.exposeInMainWorld('nitrobisonDesktop', Object.freeze({
   saveAISettings: config => ipcRenderer.invoke('desktop:save-ai-settings', config),
   generateAI: input => ipcRenderer.invoke('desktop:generate-ai', input),
   cancelAI: () => ipcRenderer.invoke('desktop:cancel-ai'),
+  takeOpenedFiles: () => ipcRenderer.invoke('desktop:take-opened-files'),
+  onFilesOpened: callback => { ipcRenderer.on('desktop:files-opened', () => callback()); },
 }));

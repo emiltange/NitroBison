@@ -792,3 +792,12 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .tag-input { flex: 1 1 120px; min-width: 100px; padding: 4px 6px; border: 0; border-bottom: 1px dashed var(--border, currentColor); background: transparent; color: var(--ink); font: inherit; font-size: .8125rem; }
 .tag-input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 html[data-hide-ai] :is([data-action^="ai"], .context-revise-section) { display: none !important; }
+
+/* Personal checklist dialog (Library → Checklist). */
+.checklist-add { display: flex; gap: 8px; }
+.checklist-add input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--border, currentColor); border-radius: var(--radius-card, 8px); background: var(--card); color: var(--ink); font: inherit; }
+.checklist-items { margin: 14px 0; padding: 0; list-style: none; max-height: 55vh; overflow-y: auto; }
+.checklist-item { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border, transparent); }
+.checklist-item label { display: flex; flex: 1; align-items: center; gap: 10px; min-height: 44px; color: var(--ink); overflow-wrap: anywhere; cursor: pointer; }
+.checklist-item input { width: 18px; height: 18px; flex: none; accent-color: var(--orange); }
+.checklist-item.is-done span { color: var(--text-3); text-decoration: line-through; }
