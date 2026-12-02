@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
-import { inspectDirectory, oneDriveRoots, syncLinkedFolders } from '../desktop/linked-folders.js';
+import { inspectDirectory, oneDriveRoots, sameRoot, syncLinkedFolders } from '../desktop/linked-folders.js';
 
 const note = (overrides = {}) => ({ id: 'one', title: 'Welcome', folder: 'Work', content: '# Hello\n', updatedAt: 1, ...overrides });
 const snapshot = (notes = [note()], folders = []) => ({ notes, folders });
@@ -226,17 +226,25 @@ test('a replaced physical root never inherits ownership from the former director
   assert.equal(await fs.readFile(path.join(base, 'former-notes/Welcome.md'), 'utf8'), '# Hello\n');
 });
 
-test('a root renumbered by its drive (same creation time) keeps its ownership', async t => {
+test('on a real disk a root with a new ID is replaced even when its creation time matches (NTFS tunneling)', async t => {
   const { root, profile, bindings } = await fixture(t);
   await syncLinkedFolders(snapshot(), bindings, profile);
   const [key] = await fs.readdir(path.join(profile, 'linked-folders'));
   const file = path.join(profile, 'linked-folders', key, 'state.json');
   const state = JSON.parse(await fs.readFile(file, 'utf8'));
-  assert.ok(state.identity.birthtimeMs > 0);
-  await fs.writeFile(file, JSON.stringify({ ...state, identity: { ...state.identity, ino: state.identity.ino + 1 } }));
-  await syncLinkedFolders(snapshot([note({ content: 'new' })]), bindings, profile);
-  assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), 'new');
-  assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).identity.ino, state.identity.ino);
+  await fs.writeFile(file, JSON.stringify({ ...state, identity: { ...state.identity, ino: 1 } }));
+  await assert.rejects(syncLinkedFolders(snapshot([note({ content: 'new' })]), bindings, profile), /replaced/i);
+  assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), '# Hello\n');
+});
+
+test('a Google Drive root renumbered after a restart is recognised by its creation time', () => {
+  const saved = { dev: 1, ino: 68, birthtimeMs: 1795702440351 };
+  const drive = { dev: 1, ino: 43, birthtimeMs: 1795702440351, nlink: 0 };
+  assert.equal(sameRoot(saved, drive), true);
+  assert.equal(sameRoot(saved, { ...drive, birthtimeMs: 1795702440352 }), false);
+  assert.equal(sameRoot({ ...saved, birthtimeMs: 315532800000 }, { ...drive, birthtimeMs: 315532800000 }), false);
+  assert.equal(sameRoot(saved, { ...drive, dev: 2 }), false);
+  assert.equal(sameRoot(saved, { ...drive, nlink: 1 }), false);
 });
 
 test('an occupied rename destination preserves both the owned original and the unrelated destination', async t => {

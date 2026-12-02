@@ -115,6 +115,10 @@ function applyEntry(plan, journal) {
   if (journal.after) plan.state.entries.push(journal.after);
 }
 
+// Google Drive's virtual drive reports no links and renumbers folders when it restarts, but keeps their creation
+// time. Real disks keep their IDs, and NTFS even reuses a creation time for a folder recreated at the same path.
+export const sameRoot = (saved, current) => saved?.dev === current.dev && (saved.ino === current.ino
+  || (current.nlink === 0 && saved.birthtimeMs > 315532800000 && saved.birthtimeMs === current.birthtimeMs));
 const sameIdentity = (left, right) => left && right && left.dev === right.dev && left.ino === right.ino && left.birthtimeMs === right.birthtimeMs;
 // Windows maps CreateHardLinkW's ERROR_INVALID_FUNCTION (e.g. Google Drive's virtual drive) to EISDIR.
 const unsupportedLink = error => ['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EPERM', 'EACCES', 'EINVAL', 'EISDIR'].includes(error.code);
@@ -357,10 +361,8 @@ export async function syncLinkedFolders(value, bindings, userData) {
       await fs.mkdir(privateRoot, { recursive: true, mode: 0o700 });
       const state = await readJSON(path.join(privateRoot, 'state.json')) || { version: 1, directory: binding.directory, identity: binding.access.identity, entries: [] };
       if (state.version !== 1 || state.directory !== binding.directory || !Array.isArray(state.entries)) throw new Error('Invalid private linked-folder ownership state.');
-      const saved = state.identity, current = binding.access.identity;
-      // Google Drive renumbers folders when it restarts but keeps their creation time.
-      if (saved?.dev !== current.dev || (saved.ino !== current.ino && !(saved.birthtimeMs > 0 && saved.birthtimeMs === current.birthtimeMs))) throw new Error('The linked directory was replaced. Its existing files were left untouched; choose a different directory to save safely.');
-      state.identity = current;
+      if (!sameRoot(state.identity, binding.access.identity)) throw new Error('The linked directory was replaced. Its existing files were left untouched; choose a different directory to save safely.');
+      state.identity = binding.access.identity;
       const paths = new Set();
       for (const entry of state.entries) {
         checkEntry(entry);
