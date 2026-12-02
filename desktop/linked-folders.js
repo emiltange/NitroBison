@@ -117,7 +117,7 @@ function applyEntry(plan, journal) {
 
 // Google Drive's virtual drive renumbers folders when it restarts but keeps their creation time. Real disks keep
 // their IDs, and NTFS even reuses a creation time for a folder recreated at the same path, so they need the ID.
-export const sameRoot = (saved, current) => saved?.dev === current.dev && (saved.ino === current.ino
+export const sameRoot = (saved, current) => saved?.dev === current.dev && ((saved.id ? saved.id === current.id : saved.ino === current.ino)
   || (current.virtualDrive === true && saved.birthtimeMs > 315532800000 && saved.birthtimeMs === current.birthtimeMs));
 const sameIdentity = (left, right) => left && right && left.dev === right.dev && left.ino === right.ino && left.birthtimeMs === right.birthtimeMs;
 // Windows maps CreateHardLinkW's ERROR_INVALID_FUNCTION (e.g. Google Drive's virtual drive) to EISDIR.

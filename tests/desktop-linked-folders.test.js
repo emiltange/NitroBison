@@ -222,6 +222,8 @@ test('a replaced physical root never inherits ownership from the former director
   await fs.rename(root, path.join(base, 'former-notes'));
   await fs.mkdir(root);
   await fs.writeFile(path.join(root, 'Welcome.md'), '# Hello\n');
+  const ids = await Promise.all([path.join(base, 'former-notes'), root].map(async folder => [String((await fs.lstat(folder, { bigint: true })).ino), (await fs.lstat(folder)).ino]));
+  t.diagnostic(`folder IDs [exact, as Number]: ${JSON.stringify(ids)}`);
   await assert.rejects(syncLinkedFolders(snapshot([note({ content: 'new' })]), bindings, profile), /replaced/i);
   assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), '# Hello\n');
   assert.equal(await fs.readFile(path.join(base, 'former-notes/Welcome.md'), 'utf8'), '# Hello\n');
@@ -233,7 +235,7 @@ test('on a real disk a root with a new ID is replaced even when its creation tim
   const [key] = await fs.readdir(path.join(profile, 'linked-folders'));
   const file = path.join(profile, 'linked-folders', key, 'state.json');
   const state = JSON.parse(await fs.readFile(file, 'utf8'));
-  await fs.writeFile(file, JSON.stringify({ ...state, identity: { ...state.identity, ino: 1 } }));
+  await fs.writeFile(file, JSON.stringify({ ...state, identity: { ...state.identity, ino: 1, id: '1' } }));
   await assert.rejects(syncLinkedFolders(snapshot([note({ content: 'new' })]), bindings, profile), /replaced/i);
   assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), '# Hello\n');
 });
@@ -252,6 +254,11 @@ test('a Google Drive root renumbered after a restart is recognised by its creati
   assert.equal(sameRoot({ ...saved, birthtimeMs: 315532800000 }, { ...drive, birthtimeMs: 315532800000 }), false);
   assert.equal(sameRoot(saved, { ...drive, dev: 2 }), false);
   assert.equal(sameRoot(saved, { ...drive, virtualDrive: false }), false);
+  // Exact IDs decide once saved: these differ although both round to the same Number.
+  const disk = { dev: 1, ino: 2 ** 56, id: String(2n ** 56n), birthtimeMs: 1, virtualDrive: false };
+  assert.equal(sameRoot(disk, { ...disk, id: String(2n ** 56n + 1n) }), false);
+  assert.equal(sameRoot(disk, { ...disk }), true);
+  assert.equal(sameRoot({ dev: 1, ino: 5 }, { ...disk, ino: 5 }), true);
 });
 
 test('an occupied rename destination preserves both the owned original and the unrelated destination', async t => {
