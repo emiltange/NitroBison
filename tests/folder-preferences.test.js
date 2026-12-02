@@ -202,7 +202,7 @@ test('starter notes can be edited and their folder deletion persists without res
   assert.deepEqual(deleted.folders, []);
   assert.equal(deleted.notes.length, 4);
   assert.ok(deleted.notes.every(note => note.deleted));
-  assert.equal(deleted.notes.find(note => note.id === original.id).content, 'My own introduction');
+  assert.equal(deleted.notes.find(note => note.id === original.id).content, '');
   assert.deepEqual((await openWorkspace()).snapshot, deleted);
   assert.deepEqual(device.networkRequests, []);
 });
@@ -437,7 +437,7 @@ test('failed cloud uploads retain merged notes and reject invalid or unavailable
   assert.deepEqual(workspace.snapshot, merged);
 });
 
-test('recursive folder deletion tombstones exact and descendant notes without erasing content', async t => {
+test('recursive folder deletion tombstones exact and descendant notes and empties their text', async t => {
   const device = localWorkspace(t);
   const notes = [
     { id: 'parent', title: 'Parent', folder: 'Project', content: 'Keep parent bytes', updatedAt: 1 },
@@ -458,10 +458,11 @@ test('recursive folder deletion tombstones exact and descendant notes without er
   for (const id of ['parent', 'child']) {
     const note = workspace.snapshot.notes.find(note => note.id === id);
     assert.equal(note.deleted, true);
-    assert.equal(note.content, notes.find(note => note.id === id).content);
+    assert.equal(note.content, '');
     assert.ok(note.updatedAt > 1);
   }
-  for (const id of ['neighbor', 'root', 'deleted']) assert.deepEqual(workspace.snapshot.notes.find(note => note.id === id), notes.find(note => note.id === id));
+  for (const id of ['neighbor', 'root']) assert.deepEqual(workspace.snapshot.notes.find(note => note.id === id), notes.find(note => note.id === id));
+  assert.deepEqual(workspace.snapshot.notes.find(note => note.id === 'deleted'), { ...notes.find(note => note.id === 'deleted'), content: '' });
   assert.deepEqual(workspace.folderPreferences, { Projects: { directory: 'Unrelated' }, '': { banner: null } });
   assert.deepEqual((await openWorkspace()).snapshot, workspace.snapshot);
   assert.deepEqual((await openWorkspace()).folderPreferences, workspace.folderPreferences);

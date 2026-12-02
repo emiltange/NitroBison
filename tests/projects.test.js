@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const model = await import('../src/projects.js').catch(() => ({}));
+import * as model from '../src/projects.js';
 const note = (id, folder, content, extra = {}) => ({ id, folder, title: id, content, updatedAt: 1, ...extra });
 
 test('a direct README supplies project information and its banner without changing recency', () => {

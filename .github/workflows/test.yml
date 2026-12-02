@@ -1,0 +1,26 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          # The default TEMP is an 8.3 short path (RUNNER~1); linked-folder tests compare it with realpath() results.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+      - run: npm run check

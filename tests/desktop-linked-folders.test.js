@@ -226,6 +226,19 @@ test('a replaced physical root never inherits ownership from the former director
   assert.equal(await fs.readFile(path.join(base, 'former-notes/Welcome.md'), 'utf8'), '# Hello\n');
 });
 
+test('a root renumbered by its drive (same creation time) keeps its ownership', async t => {
+  const { root, profile, bindings } = await fixture(t);
+  await syncLinkedFolders(snapshot(), bindings, profile);
+  const [key] = await fs.readdir(path.join(profile, 'linked-folders'));
+  const file = path.join(profile, 'linked-folders', key, 'state.json');
+  const state = JSON.parse(await fs.readFile(file, 'utf8'));
+  assert.ok(state.identity.birthtimeMs > 0);
+  await fs.writeFile(file, JSON.stringify({ ...state, identity: { ...state.identity, ino: state.identity.ino + 1 } }));
+  await syncLinkedFolders(snapshot([note({ content: 'new' })]), bindings, profile);
+  assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), 'new');
+  assert.equal(JSON.parse(await fs.readFile(file, 'utf8')).identity.ino, state.identity.ino);
+});
+
 test('an occupied rename destination preserves both the owned original and the unrelated destination', async t => {
   const { root, profile, bindings } = await fixture(t);
   await syncLinkedFolders(snapshot(), bindings, profile);

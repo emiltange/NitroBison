@@ -357,7 +357,10 @@ export async function syncLinkedFolders(value, bindings, userData) {
       await fs.mkdir(privateRoot, { recursive: true, mode: 0o700 });
       const state = await readJSON(path.join(privateRoot, 'state.json')) || { version: 1, directory: binding.directory, identity: binding.access.identity, entries: [] };
       if (state.version !== 1 || state.directory !== binding.directory || !Array.isArray(state.entries)) throw new Error('Invalid private linked-folder ownership state.');
-      if (state.identity?.dev !== binding.access.identity.dev || state.identity?.ino !== binding.access.identity.ino) throw new Error('The linked directory was replaced. Its existing files were left untouched; choose a different directory to save safely.');
+      const saved = state.identity, current = binding.access.identity;
+      // Google Drive renumbers folders when it restarts but keeps their creation time.
+      if (saved?.dev !== current.dev || (saved.ino !== current.ino && !(saved.birthtimeMs > 0 && saved.birthtimeMs === current.birthtimeMs))) throw new Error('The linked directory was replaced. Its existing files were left untouched; choose a different directory to save safely.');
+      state.identity = current;
       const paths = new Set();
       for (const entry of state.entries) {
         checkEntry(entry);

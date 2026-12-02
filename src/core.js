@@ -19,7 +19,8 @@ export function validateSnapshot(value) {
     validatePath(note.title, false);
     validatePath(note.folder);
     if (typeof note.content !== 'string' || note.content.length > 2000000 || !Number.isSafeInteger(note.updatedAt) || note.updatedAt < 0 || (note.deleted !== undefined && typeof note.deleted !== 'boolean')) throw new Error('Invalid note content, timestamp, or deletion marker.');
-    return { id: note.id, title: note.title, folder: note.folder, content: note.content, updatedAt: note.updatedAt, ...(note.deleted ? { deleted: true } : {}) };
+    // Tombstones only need their identity for sync; dropping the text lets deletion free space.
+    return { id: note.id, title: note.title, folder: note.folder, content: note.deleted ? '' : note.content, updatedAt: note.updatedAt, ...(note.deleted ? { deleted: true } : {}) };
   });
   const folders = new Set(value.folders.map(folder => validatePath(folder, false)));
   for (const note of notes) {
@@ -54,6 +55,18 @@ export function mergeSnapshots(base, local, remote) {
         notes.push({ ...left, id: crypto.randomUUID(), title, updatedAt: Date.now() });
       }
     }
+  }
+  // Two devices can create the same title offline: keep the remote titles and number the others.
+  const taken = new Set();
+  const key = (folder, title) => `${folder}/${title.normalize('NFC').toLowerCase()}`;
+  const fromRemote = index => sameNote(theirs.get(notes[index].id), notes[index]);
+  for (const index of [...notes.keys()].sort((a, b) => fromRemote(b) - fromRemote(a))) {
+    const note = notes[index];
+    if (note.deleted) continue;
+    let title = note.title;
+    for (let n = 2; taken.has(key(note.folder, title)); n++) title = `${note.title.slice(0, 200 - ` (${n})`.length)} (${n})`;
+    taken.add(key(note.folder, title));
+    if (title !== note.title) notes[index] = { ...note, title, updatedAt: Date.now() };
   }
   const folders = [...new Set([...local.folders, ...remote.folders])].filter(folder => !base.folders.includes(folder) || (local.folders.includes(folder) && remote.folders.includes(folder)));
   return validateSnapshot({ notes, folders });

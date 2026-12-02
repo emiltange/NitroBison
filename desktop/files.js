@@ -62,7 +62,7 @@ export async function directoryAccess(rootPath) {
     if (!checked || checked.isSymbolicLink() || !sameEntry(entry, checked)) throw conflict(relative, 'changed during inspection');
     return { target, stat: checked };
   };
-  return { root, identity: { dev: rootStat.dev, ino: rootStat.ino }, assertDirectory, inspect };
+  return { root, identity: { dev: rootStat.dev, ino: rootStat.ino, birthtimeMs: rootStat.birthtimeMs }, assertDirectory, inspect };
 }
 
 export async function createFolderDirectory(rootPath, folder, userDataPath) {

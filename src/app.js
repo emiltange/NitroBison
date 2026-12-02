@@ -438,7 +438,7 @@ function buildShell() {
   document.addEventListener('dragend', endNoteDrag);
   document.addEventListener('drop', dropNoteInFolder);
   $('#search').addEventListener('input', event => { query = event.target.value; renderTree(); });
-  $('#editor').addEventListener('input', () => updateDraft({ content: $('#editor').value }));
+  $('#editor').addEventListener('input', () => updateDraft({ content: $('#editor').value }, true));
   $('#tag-input').addEventListener('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ',') return;
     event.preventDefault();
@@ -453,7 +453,7 @@ function buildShell() {
     renderNote();
     $('#tag-input').focus();
   });
-  $('#note-title').addEventListener('input', () => updateDraft({ title: $('#note-title').value.trim() || 'Untitled note' }));
+  $('#note-title').addEventListener('input', () => updateDraft({ title: $('#note-title').value.trim() || 'Untitled note' }, true));
   $('#note-folder').addEventListener('change', () => void run(() => moveNote(selected, $('#note-folder').value)));
   $('#retry-error').addEventListener('click', () => lastRetry?.());
   $('#markdown-files').addEventListener('change', importMarkdown);
@@ -476,7 +476,11 @@ function buildShell() {
     (activeDialogTrigger?.isConnected ? activeDialogTrigger : $('#main')).focus();
   });
   document.addEventListener('keydown', handleKeyboard);
-  window.addEventListener('beforeunload', event => { if (pending || failedDrafts.size || deviceFoldersWriting) { event.preventDefault(); event.returnValue = ''; } });
+  // Save waiting edits before any other action, so it never runs ahead of them.
+  for (const type of ['click', 'change', 'submit', 'drop']) document.addEventListener(type, flushDrafts, true);
+  document.addEventListener('keydown', event => { if (event.ctrlKey || event.metaKey || event.altKey || event.key === 'Escape') void flushDrafts(); }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) void flushDrafts(); });
+  window.addEventListener('beforeunload', event => { void flushDrafts(); if (pending || failedDrafts.size || deviceFoldersWriting) { event.preventDefault(); event.returnValue = ''; } });
   window.addEventListener('online', renderChrome);
   window.addEventListener('offline', renderChrome);
   window.addEventListener('popstate', readRoute);
@@ -798,7 +802,7 @@ function renderNote() {
         if (!latest || latest.id !== note.id) return;
         const nextContent = withPropertiesBody(latest.content, nextBody);
         $('#editor').value = nextContent;
-        void updateDraft({ content: nextContent });
+        void updateDraft({ content: nextContent }, true);
       },
     };
     if (!modernWrite) modernWrite = mountModernWrite($('#modern-editor'), mwOptions);
@@ -1024,21 +1028,34 @@ async function persist(note) {
     return false;
   } finally { pending--; renderChrome(); }
 }
-function updateDraft(change) {
+// Typing saves after a short pause: each save copies and writes the whole vault.
+const draftSaves = new Map();
+function flushDrafts() {
+  return Promise.all([...draftSaves].map(([id, timer]) => {
+    clearTimeout(timer);
+    draftSaves.delete(id);
+    pending--;
+    return drafts.has(id) ? persist(drafts.get(id)) : undefined;
+  }));
+}
+function updateDraft(change, soon = false) {
   if (readonly()) return;
   const note = currentNote();
   if (!note) return;
   const draft = { ...note, ...change, updatedAt: Date.now() };
   drafts.set(note.id, draft);
   if (folderFilter !== null && !projectContains(draft, folderFilter)) folderFilter = null;
-  return persist(draft);
+  if (!soon) return persist(draft);
+  if (!draftSaves.has(note.id)) { pending++; renderChrome(); }
+  clearTimeout(draftSaves.get(note.id));
+  draftSaves.set(note.id, setTimeout(flushDrafts, 300));
 }
 function createNote(folder = creationFolder ?? '') {
   if (readonly()) return;
   const existing = notes();
   let title = 'Untitled note';
   let suffix = 2;
-  while (existing.some(note => note.title === title && note.folder === folder)) title = `Untitled note ${suffix++}`;
+  while (existing.some(note => note.title.toLocaleLowerCase() === title.toLocaleLowerCase() && note.folder === folder)) title = `Untitled note ${suffix++}`;
   const note = { id: crypto.randomUUID(), title, folder, content: '', updatedAt: Date.now() };
   creationFolder = folder || null;
   if (folderFilter !== null && !projectContains(note, folderFilter)) folderFilter = null;

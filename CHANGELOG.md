@@ -1,5 +1,15 @@
 # Changelog
 
+## NitroBison 1.6.7
+
+- Fixed linked folders on Google Drive for Desktop failing with "The linked directory was replaced" after Google Drive restarts: Drive gives folders new ID numbers on restart, so NitroBison now also recognises the folder by its creation time.
+- Syncing two devices that created a note with the same title in the same folder now numbers one copy (`Today (2)`) instead of producing a vault that cannot be saved or exported.
+- New notes no longer fail to save when an "Untitled note" differing only in letter case already exists.
+- Typing now saves after a short pause instead of on every keystroke; any click, shortcut or leaving the page saves pending edits first.
+- Deleted notes no longer keep their text, so deleting frees space toward the cloud vault limit.
+- The Android app no longer includes notes or remembered AI keys in Google auto-backup.
+- Tests now run on every push and pull request.
+
 ## NitroBison 1.6.6
 
 - **Open Markdown and text files with NitroBison:** the Windows installer registers `.md`, `.markdown` and `.txt`, so NitroBison appears under **Open with**. Opening a file imports it as a note and opens it, also while NitroBison is already running. Files over 10 MB are refused.
