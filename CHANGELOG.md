@@ -1,5 +1,9 @@
 # Changelog
 
+## NitroBison 1.6.9
+
+- Linked folders recognise Google Drive's virtual drive more precisely, so drives that only resemble it keep the strict folder-ID check.
+
 ## NitroBison 1.6.8
 
 - Tightened the 1.6.7 Google Drive linked-folder fix: a folder is recognised by its creation time only on Google Drive's virtual drive. On normal disks Windows can give a folder recreated at the same path the old creation time, so there a changed folder ID still stops the save.

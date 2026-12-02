@@ -239,12 +239,12 @@ test('on a real disk a root with a new ID is replaced even when its creation tim
 
 test('a Google Drive root renumbered after a restart is recognised by its creation time', () => {
   const saved = { dev: 1, ino: 68, birthtimeMs: 1795702440351 };
-  const drive = { dev: 1, ino: 43, birthtimeMs: 1795702440351, nlink: 0 };
+  const drive = { dev: 1, ino: 43, birthtimeMs: 1795702440351, virtualDrive: true };
   assert.equal(sameRoot(saved, drive), true);
   assert.equal(sameRoot(saved, { ...drive, birthtimeMs: 1795702440352 }), false);
   assert.equal(sameRoot({ ...saved, birthtimeMs: 315532800000 }, { ...drive, birthtimeMs: 315532800000 }), false);
   assert.equal(sameRoot(saved, { ...drive, dev: 2 }), false);
-  assert.equal(sameRoot(saved, { ...drive, nlink: 1 }), false);
+  assert.equal(sameRoot(saved, { ...drive, virtualDrive: false }), false);
 });
 
 test('an occupied rename destination preserves both the owned original and the unrelated destination', async t => {

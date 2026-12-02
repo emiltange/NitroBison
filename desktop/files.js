@@ -24,6 +24,8 @@ export async function directoryAccess(rootPath) {
   localDirectoryPath(root);
   const rootStat = await fs.lstat(root);
   if (!sameEntry(selected, rootStat)) throw new Error('The selected directory changed. Choose it again.');
+  // A FAT-style virtual drive (Google Drive) reports no links and a 1980 drive root; its folder IDs change on restart.
+  const virtualDrive = rootStat.nlink === 0 && (await fs.lstat(path.parse(root).root).catch(() => null))?.birthtimeMs < Date.UTC(1980, 0, 2);
   const contained = (target, relative) => {
     const fromRoot = path.relative(root, target);
     if (!fromRoot || fromRoot === '..' || fromRoot.startsWith(`..${path.sep}`) || path.isAbsolute(fromRoot)) {
@@ -62,7 +64,7 @@ export async function directoryAccess(rootPath) {
     if (!checked || checked.isSymbolicLink() || !sameEntry(entry, checked)) throw conflict(relative, 'changed during inspection');
     return { target, stat: checked };
   };
-  return { root, identity: { dev: rootStat.dev, ino: rootStat.ino, birthtimeMs: rootStat.birthtimeMs, nlink: rootStat.nlink }, assertDirectory, inspect };
+  return { root, identity: { dev: rootStat.dev, ino: rootStat.ino, birthtimeMs: rootStat.birthtimeMs, virtualDrive }, assertDirectory, inspect };
 }
 
 export async function createFolderDirectory(rootPath, folder, userDataPath) {
