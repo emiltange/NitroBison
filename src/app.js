@@ -98,6 +98,7 @@ let aiFeedbackTimer;
 const deviceFolderResults = new Map();
 let deviceFoldersWriting = false;
 let deviceFoldersRequested = false;
+let deviceFoldersTimer;
 let deviceFolderError = null;
 let collectionPreferences = readViewPreferences();
 let aiChat = null;
@@ -196,7 +197,8 @@ async function syncDeviceFolders() {
       deviceFolderError = error.message;
       report(error, syncDeviceFolders);
     }
-    if (found.length) await run(() => importLinkedFiles(found, scannedFor));
+    // Not run(): a successful import must not hide an unrelated error banner.
+    if (found.length) await importLinkedFiles(found, scannedFor).catch(error => report(error));
   } while (deviceFoldersRequested);
   deviceFoldersWriting = false;
   renderChrome();
@@ -510,6 +512,18 @@ function syncSidebarToggle() {
   $('[data-action="sidebar"]').setAttribute('aria-expanded', String(opened));
 }
 
+// The save indicators alone, for when only the saving state changed and nothing else needs rebuilding.
+function renderSaveStatus() {
+  $('#save-status').textContent = pending ? 'Saving on this device…' : failedDrafts.size ? 'Some edits need saving' : deviceFoldersWriting ? 'Writing Markdown files…' : deviceFolderError ? 'Saved locally · Folder save failed' : deviceFolderLinks().some(link => link.status === 'connected') ? 'Saved locally & to folder' : workspace.status;
+  $('.status-dot').classList.toggle('is-pending', Boolean(pending || failedDrafts.size || deviceFoldersWriting || deviceFolderError));
+  const noteSave = $('#note-save-status');
+  noteSave.textContent = pending || deviceFoldersWriting ? 'Saving…' : failedDrafts.size || deviceFolderError ? 'Save failed' : 'Saved';
+  noteSave.title = $('#save-status').textContent;
+  noteSave.classList.toggle('is-pending', Boolean(pending || failedDrafts.size || deviceFoldersWriting || deviceFolderError));
+  const folderStatus = $('#folder-saving-status');
+  if (folderStatus) folderStatus.textContent = folderSavingDescription(folderStatus.dataset.folder);
+}
+
 function renderChrome() {
   const active = notes();
   const scoped = scopedNotes();
@@ -537,14 +551,7 @@ function renderChrome() {
   $('#sidebar-workspace-name').textContent = workspaceName;
   $('#sidebar-workspace-badge').textContent = (workspaceName.trim()[0] || 'W').toUpperCase();
   $('#note-count').textContent = `${visibleNotes().length}`;
-  $('#save-status').textContent = pending ? 'Saving on this device…' : failedDrafts.size ? 'Some edits need saving' : deviceFoldersWriting ? 'Writing Markdown files…' : deviceFolderError ? 'Saved locally · Folder save failed' : deviceFolderLinks().some(link => link.status === 'connected') ? 'Saved locally & to folder' : workspace.status;
-  $('.status-dot').classList.toggle('is-pending', Boolean(pending || failedDrafts.size || deviceFoldersWriting || deviceFolderError));
-  const noteSave = $('#note-save-status');
-  noteSave.textContent = pending || deviceFoldersWriting ? 'Saving…' : failedDrafts.size || deviceFolderError ? 'Save failed' : 'Saved';
-  noteSave.title = $('#save-status').textContent;
-  noteSave.classList.toggle('is-pending', Boolean(pending || failedDrafts.size || deviceFoldersWriting || deviceFolderError));
-  const folderStatus = $('#folder-saving-status');
-  if (folderStatus) folderStatus.textContent = folderSavingDescription(folderStatus.dataset.folder);
+  renderSaveStatus();
   $('#sample-banner').hidden = view !== 'note' && view !== 'graph' || !scoped.some(note => note.id.startsWith('10000000-0000-4000-8000-'));
   if (view === 'home') {
     const config = cloudConfig();
@@ -594,9 +601,11 @@ function renderTree() {
   $('#browser-heading').textContent = query ? `${filtered.length} search results` : 'Folders & pages';
   const tree = $('#note-tree');
   const previous = new Map([...tree.querySelectorAll('details')].map(item => [item.dataset.folder, item.open]));
+  // Rebuilding a large tree on every keystroke is the main render cost; skip it when nothing in it changed.
+  const setTree = markup => { if (markup !== tree.renderedMarkup) { tree.innerHTML = markup; tree.renderedMarkup = markup; } };
   const noteButton = note => `<button class="tree-note ${view === 'note' && note.id === selected ? 'is-selected' : ''}" data-note="${html(note.id)}" data-draggable-note="${html(note.id)}" draggable="${!readonly()}" ${view === 'note' && note.id === selected ? 'aria-current="page"' : ''}>${icon('notes')}<span>${html(note.title)}</span>${view === 'note' && note.id === selected ? '<span class="current-dot"></span>' : ''}</button>`;
   if (query) {
-    tree.innerHTML = (filtered.length ? filtered.map(note => `<div class="search-result">${noteButton(note)}<small>${html(note.folder || 'Vault root')}</small></div>`).join('') : '<p class="sidebar-empty">No notes match your search.<br />Try another word or phrase.</p>');
+    setTree(filtered.length ? filtered.map(note => `<div class="search-result">${noteButton(note)}<small>${html(note.folder || 'Vault root')}</small></div>`).join('') : '<p class="sidebar-empty">No notes match your search.<br />Try another word or phrase.</p>');
     return;
   }
   const folders = [...new Set([...workspace.snapshot.folders, ...active.map(note => note.folder).filter(Boolean)])].filter(folderVisible).sort();
@@ -617,7 +626,7 @@ function renderTree() {
     const open = previous.has(folder) ? previous.get(folder) : false;
     return `<details class="tree-folder" data-folder="${html(folder)}" ${open ? 'open' : ''}><summary data-drop-folder="${html(folder)}" title="${html(folder)}"><button class="folder-toggle" data-action="folder-toggle" aria-label="${open ? 'Collapse' : 'Expand'} ${html(folder)} pages" aria-expanded="${open}"><span class="folder-chevron" aria-hidden="true">›</span></button><button class="folder-open" data-project="${html(folder)}" ${view === 'folder' && folderFilter === folder ? 'aria-current="page"' : ''}>${icon('folder')}<span>${html(label)}</span></button><small>${children.length}</small><button class="fb-icon-btn folder-favorite" data-bookmark="${html(folder)}" aria-pressed="${bookmarkSet.has(folder)}" aria-label="${bookmarkSet.has(folder) ? 'Unfavorite' : 'Favorite'} ${html(folder)}">${icon('star')}</button>${button('folder-menu', `Folder actions for ${html(folder)}`, 'menu', `data-folder="${html(folder)}" aria-haspopup="menu"`)}</summary><div class="folder-notes">${nested.map(folderMarkup).join('')}${children.map(noteButton).join('') || (nested.length ? '' : '<p class="folder-empty">A little room to grow.</p>')}</div></details>`;
   };
-  tree.innerHTML = `${favoritesMarkup}${folderVisible('') ? `<details class="tree-folder unfiled-pages" data-folder="" ${rootOpen ? 'open' : ''} aria-label="Private pages"><summary data-drop-folder=""><button class="folder-toggle" data-action="folder-toggle" aria-label="${rootOpen ? 'Collapse' : 'Expand'} Private pages" aria-expanded="${rootOpen}"><span class="folder-chevron" aria-hidden="true">›</span></button><button class="folder-open unfiled-heading" data-project="" ${view === 'folder' && folderFilter === '' ? 'aria-current="page"' : ''}>${icon('notes')}<span>Private pages</span></button><small>${rootNotes.length}</small><button class="fb-icon-btn folder-favorite" data-bookmark="" aria-pressed="${bookmarkSet.has('')}" aria-label="${bookmarkSet.has('') ? 'Unfavorite' : 'Favorite'} Private pages">${icon('star')}</button></summary><div class="folder-notes">${rootNotes.map(noteButton).join('') || '<p class="folder-empty">Pages without a folder appear here.</p>'}</div></details>` : ''}${(subfolders.get(null) || []).map(folderMarkup).join('')}${!active.length && !folders.length ? '<p class="sidebar-empty">Your next idea starts with a new note.</p>' : ''}`;
+  setTree(`${favoritesMarkup}${folderVisible('') ? `<details class="tree-folder unfiled-pages" data-folder="" ${rootOpen ? 'open' : ''} aria-label="Private pages"><summary data-drop-folder=""><button class="folder-toggle" data-action="folder-toggle" aria-label="${rootOpen ? 'Collapse' : 'Expand'} Private pages" aria-expanded="${rootOpen}"><span class="folder-chevron" aria-hidden="true">›</span></button><button class="folder-open unfiled-heading" data-project="" ${view === 'folder' && folderFilter === '' ? 'aria-current="page"' : ''}>${icon('notes')}<span>Private pages</span></button><small>${rootNotes.length}</small><button class="fb-icon-btn folder-favorite" data-bookmark="" aria-pressed="${bookmarkSet.has('')}" aria-label="${bookmarkSet.has('') ? 'Unfavorite' : 'Favorite'} Private pages">${icon('star')}</button></summary><div class="folder-notes">${rootNotes.map(noteButton).join('') || '<p class="folder-empty">Pages without a folder appear here.</p>'}</div></details>` : ''}${(subfolders.get(null) || []).map(folderMarkup).join('')}${!active.length && !folders.length ? '<p class="sidebar-empty">Your next idea starts with a new note.</p>' : ''}`);
   selectCreationFolder(creationFolder);
 }
 
@@ -1042,7 +1051,7 @@ async function persist(note) {
     failedDrafts.add(note.id);
     report(error, () => persist(drafts.get(note.id) || note));
     return false;
-  } finally { pending--; renderChrome(); }
+  } finally { pending--; renderSaveStatus(); }
 }
 // Typing saves after a short pause: each save copies and writes the whole vault.
 const draftSaves = new Map();
@@ -2124,7 +2133,8 @@ async function start() {
     buildShell();
     mountTitlebar(nativeDesktop);
     try { aiSettings = await readAISettings(nativeDesktop); } catch (error) { report(error); }
-    workspace.subscribe(() => { renderChrome(); void syncDeviceFolders(); });
+    // Folder saving re-verifies every linked file, so wait for a pause in typing instead of running per keystroke.
+    workspace.subscribe(() => { renderChrome(); clearTimeout(deviceFoldersTimer); deviceFoldersTimer = setTimeout(syncDeviceFolders, 800); });
     readRoute();
     if (nativeDesktop?.takeOpenedFiles) { nativeDesktop.onFilesOpened(() => void run(importOpenedFiles)); void run(importOpenedFiles); }
     void syncDeviceFolders();
