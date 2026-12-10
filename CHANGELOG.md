@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Linked folders import what is already there:** when Markdown saving starts or the app opens, `.md` files in a linked folder that NitroBison does not own yet become pages, and the next save takes ownership of each unchanged file. Other existing files still stop a conflicting save.
+- **Much faster with large vaults:** the app no longer copies the whole vault on every read, rebuilds the sidebar only when it changed, resolves note links through a lookup table, verifies each linked file once per folder save, and waits for a pause in typing before saving to linked folders and searching task views.
+- Fixed: an AI reply that linked to a note could crash the chat and stop note edits from saving.
+- Fixed: Modern write hid its own diagram and list previews, and a heading named “Outline”, “Modal” or similar broke the matching part of the app.
+- Fixed: the graph lost its search and filters whenever anything else in the app refreshed; a half-typed AI prompt was wiped the same way.
+- Fixed: “Try again” after a failed save could put back older text; an empty-looking custom swimlane could be removed while a search was hiding its tasks; importing a folder failed when it held a non-Markdown file with an unsupported name; a link with many backslashes could freeze the app.
+- Modern write: pressing Enter in a long note no longer re-measures every block, and typing no longer re-renders every diagram.
+- Task gallery no longer copies a folder banner into every card.
+
 ## NitroBison 1.6.10
 
 - Linked folders compare the exact folder ID. Large NTFS IDs were rounded, so a different folder at the same path could pass as the original. The rounding dates from before 1.6.7.
