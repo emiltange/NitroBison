@@ -306,6 +306,8 @@ async function preflight(plan) {
   const operations = [];
   const wanted = new Map(plan.files.map(file => [file.relative, file]));
   const owned = new Map(plan.state.entries.map(entry => [entry.relative, entry]));
+  // Each owned file is verified once per preflight; the second loop reuses the read instead of repeating it.
+  const verified = new Map();
   for (const entry of plan.state.entries) {
     if (!plan.bindings.has(entry.binding)) continue;
     const destination = plan.destinations.get(entry.id);
@@ -314,6 +316,7 @@ async function preflight(plan) {
     const desired = wanted.get(entry.relative);
     const current = present.get(parentPath(entry.relative)) === false ? null : await readFile(plan.access, entry.relative);
     if (current && current.hash !== entry.hash) throw conflict(entry.relative);
+    verified.set(entry.relative, current);
     if (!desired || desired.note.id !== entry.id) {
       operations.push({ before: entry, after: null, missing: !current });
     }
@@ -321,12 +324,12 @@ async function preflight(plan) {
   for (const file of plan.files) {
     const before = owned.get(file.relative);
     if (before && before.id !== file.note.id) throw conflict(file.relative);
-    const existing = present.get(parentPath(file.relative)) ? await plan.access.inspect(file.relative, 'file') : null;
+    const existing = verified.has(file.relative) ? verified.get(file.relative) : present.get(parentPath(file.relative)) ? await plan.access.inspect(file.relative, 'file') : null;
     const after = { id: file.note.id, binding: file.binding, relative: file.relative, hash: digest(file.note.content) };
     // Only a file this module reported for import, still unchanged and matching the note, is adopted.
     const claimed = !before && plan.state.claims.some(claim => claim.relative === file.relative && claim.hash === after.hash);
     if (existing && !before && !claimed) throw conflict(file.relative);
-    const current = existing ? await readFile(plan.access, file.relative) : null;
+    const current = verified.has(file.relative) ? existing : existing ? await readFile(plan.access, file.relative) : null;
     if (current && current.hash !== (before || after).hash) throw conflict(file.relative);
     if (!current || current.hash !== after.hash) operations.unshift({ before: current ? before : null, after, content: file.note.content });
     else if (!before || before.binding !== after.binding) operations.push({ before, after, ownershipOnly: true });
