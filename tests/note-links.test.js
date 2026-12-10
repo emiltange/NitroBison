@@ -95,3 +95,10 @@ test('tag locations share extraction exclusions without losing offsets after hid
   ]);
   assert.deepEqual(model.extractTags(content), ['design']);
 });
+
+test('links resolve without a source note, as in AI chat replies', () => {
+  const notes = [{ id: 'a', title: 'Roadmap', folder: 'Work', content: '' }];
+  assert.equal(model.resolveNoteLink('Roadmap', notes, null)?.id, 'a');
+  assert.equal(model.resolveNoteLink('Work/Roadmap.md', notes, null)?.id, 'a');
+  assert.equal(model.resolveNoteLink('/Work/Roadmap.md', notes, null)?.id, 'a');
+});

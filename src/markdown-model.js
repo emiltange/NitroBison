@@ -33,9 +33,9 @@ export function resolveNoteLink(target, notes, fromNote = {}, index = noteLinkIn
   value = value.replace(/\.md$/i, '');
   if (!relative && !value.includes('/')) {
     const matches = index.titles.get(value.toLocaleLowerCase()) || [];
-    return matches.find(note => (note.folder || '') === (fromNote.folder || '')) || (matches.length === 1 ? matches[0] : null);
+    return matches.find(note => (note.folder || '') === (fromNote?.folder || '')) || (matches.length === 1 ? matches[0] : null);
   }
-  const path = pathParts(relative ? `${fromNote.folder || ''}/${value}` : value);
+  const path = pathParts(relative ? `${fromNote?.folder || ''}/${value}` : value);
   return index.paths.get(path.toLocaleLowerCase()) || null;
 }
 
