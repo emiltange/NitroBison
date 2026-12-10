@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## NitroBison 1.6.11
 
 - **Linked folders import what is already there:** when Markdown saving starts or the app opens, `.md` files in a linked folder that NitroBison does not own yet become pages, and the next save takes ownership of each unchanged file. Other existing files still stop a conflicting save.
 - **Much faster with large vaults:** the app no longer copies the whole vault on every read, rebuilds the sidebar only when it changed, resolves note links through a lookup table, verifies each linked file once per folder save, and waits for a pause in typing before saving to linked folders and searching task views.
