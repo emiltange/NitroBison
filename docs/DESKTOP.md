@@ -2,7 +2,7 @@
 
 Electron runs the existing offline-first interface from a local bundle; no web server, Docker, separately installed Node runtime or account is required by the end user. The web/PWA application remains available. Electron 45.3.1 and electron-builder 26.18.0 are pinned development dependencies.
 
-Fresh profiles receive one Getting started folder with four editable/deletable Markdown guides. Existing vaults, including intentionally empty ones, are not reseeded. The desktop rail omits Install. Settings opens an overview with General, Accounts, Data & files and AI sub-settings; Accounts has provider pages directly.
+Fresh profiles receive one Getting started folder with four editable/deletable Markdown guides. Existing vaults, including intentionally empty ones, are not reseeded. The desktop rail omits Install. Settings has five sections in one sidebar: General, Cloud sync, AI, Import & export and About. Cloud sync and AI choose their provider inside the page.
 
 Use **Toggle note browser** beside the title to collapse/reopen the second left sidebar; primary navigation stays visible and Ctrl/⌘ + K reopens search. No notes, paths or folder choices change. The collapsed state is window-local, not a saved vault setting.
 
@@ -48,7 +48,7 @@ npm run desktop:mac -- --arm64
 npm run desktop:mac -- --x64
 ```
 
-macOS builds require a macOS machine/runner; these commands are not proof that a Mac package was built or exercised. Public Mac distribution also needs Developer ID signing, notarization and stapling. No signing credentials, automatic updater, release hosting or CI publishing workflow is included. Windows development builds are unsigned; security warnings are expected. Do not treat them as signed public releases.
+macOS builds require a macOS machine/runner; these commands are not proof that a Mac package was built or exercised. Public Mac distribution also needs Developer ID signing, notarization and stapling. No Mac signing credentials or Mac release workflow is included; the Windows updater (Settings → About) covers installed Windows builds only. Windows development builds are unsigned; security warnings are expected. Do not treat them as signed public releases.
 
 ## Notes, backups and upgrades
 
@@ -57,7 +57,7 @@ macOS builds require a macOS machine/runner; these commands are not proof that a
 - Private device-folder paths/saving opt-ins, banners, hidden folders, bookmarks, theme, client configuration and AI settings are not part of note backups. Mirror ownership/journal/recovery files remain profile-local. Embedded README banners travel with notes. AI keys are session-only by default; explicit remembering uses OS-encrypted private storage.
 - The desktop interface and all Mermaid chunks are bundled. It does not install a service worker or start the static HTTP server. Cloud sign-in and explicit sync still require internet access; access tokens remain in memory and disappear when the session closes.
 - Close normally after saves finish. Pending or failed local-note/linked-folder saves protect ordinary window close; resolve the displayed failure before closing. A folder failure does not turn a retained IndexedDB note into a successful external save. Forced termination, full disks, cleared app data and disk failure can still lose data: keep external JSON backups.
-- Updates are manual: install a newer package without removing the application profile. NSIS is configured to retain app data on uninstall. Actual installer upgrade, uninstall and rollback/data-retention scenarios still require verification before public release; configuration alone does not certify them.
+- Installed Windows builds update from **Settings → About**: *Check for updates* finds the newer installer on the latest GitHub release, *Update to X* downloads it to the temp folder and verifies its size and the SHA-256 that GitHub publishes for the asset, and *Restart to update* quits (only once nothing is left unsaved) and runs it with `--updated /S --force-run`, which keeps the install folder and app data and reopens the app. Installs in a folder that needs admin rights, unpackaged runs and macOS still update by hand: install a newer package without removing the application profile. NSIS is configured to retain app data on uninstall. Actual installer upgrade, uninstall and rollback/data-retention scenarios still require verification before public release; configuration alone does not certify them.
 
 ## Local folder paths and Markdown saving
 
@@ -92,7 +92,7 @@ NitroBison's success means it wrote the local Markdown files, **not** that the p
 
 ## Markdown export
 
-**Settings → Data & files → Import & export → Export Markdown folder** uses the native directory chooser and preserves note hierarchy, empty folders and UTF-8 content; deleted notes are not exported. Cancelling leaves the vault unchanged and does not report a successful export.
+**Settings → Import & export → Export Markdown → Folder** uses the native directory chooser and preserves note hierarchy, empty folders and UTF-8 content; deleted notes are not exported. Cancelling leaves the vault unchanged and does not report a successful export.
 
 Export validates portable filenames and collisions, preflights existing targets, skips byte-identical files and exclusively creates missing files. It refuses to overwrite different files or traverse directory links below the export root. Choose an empty destination for the simplest transfer. Existing unrelated files are left alone.
 
@@ -110,7 +110,7 @@ See [cloud setup and provider limits](CLOUD.md#native-desktop-authorization). Dr
 
 ## AI writing
 
-Configure **Settings → AI → Endpoint & key**. `/AI your request` sends only the submitted prompt; the round **Ask AI** action in Note details sends your request plus the active note's Markdown/title, disclosed before generation. Review before inserting or applying a full revision. Both paths compare the latest stored content atomically, refusing changed/deleted notes. Generation is explicit, cancellable and time-bounded; combined contextual prompts cannot exceed 65536 characters.
+Configure **Settings → AI**. `/AI your request` sends only the submitted prompt; the round **Ask AI** action in Note details sends your request plus the active note's Markdown/title, disclosed before generation. Review before inserting or applying a full revision. Both paths compare the latest stored content atomically, refusing changed/deleted notes. Generation is explicit, cancellable and time-bounded; combined contextual prompts cannot exceed 65536 characters.
 
 AI settings default to session memory. Explicit **Remember endpoint, model and API key on this device** uses Electron's async OS encryption and an atomically replaced private `ai-settings.enc` file. Unavailable encryption (including Linux basic_text fallback) is rejected, not silently stored as plaintext. Session-only clears saved settings; Clear key updates saved configuration too. Settings are never in note backups/cloud snapshots. OS encryption protects the stored file, not an unlocked session or compromised OS account. Web remembering uses browser storage with an explicit insecure-storage warning. The trusted main-frame bridge accepts only bounded AI operations, not a generic HTTP proxy. HTTPS is required except loopback HTTP; native requests do not require CORS.
 
@@ -122,7 +122,7 @@ The runtime owns Chromium security updates; keep Electron patched. A smaller OS-
 
 ## Verification and release limits
 
-Automated provider simulations do not prove live consent or cloud-vault identity. Public distribution still needs signing, real install/upgrade/uninstall checks, live-account continuity, macOS hardware checks and any advertised ARM64 checks. No automatic update feed is provided.
+Automated provider simulations do not prove live consent or cloud-vault identity. Public distribution still needs signing, real install/upgrade/uninstall checks, live-account continuity, macOS hardware checks and any advertised ARM64 checks. Updates are checked only when you ask; there is no background update feed.
 
 ## Sources
 

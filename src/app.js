@@ -1470,74 +1470,124 @@ function settingsDialog(section = 'overview', page = null) {
     },
   };
   const groups = [
-    { id: 'overview', label: 'Overview', pages: [['overview', 'At a glance']] },
-    { id: 'general', label: 'General', pages: [['appearance', 'Appearance'], ['folders', 'Folders'], ['about', 'About']] },
-    { id: 'accounts', label: 'Accounts', pages: [['google', 'Google Drive'], ['onedrive', 'OneDrive']] },
-    { id: 'files', label: 'Data & files', pages: [['transfer', 'Import & export']] },
-    { id: 'ai', label: 'AI', pages: Object.entries(aiProviders).map(([id, item]) => [`ai-${id}`, item.label]) },
+    { id: 'general', label: 'General' },
+    { id: 'accounts', label: 'Cloud sync' },
+    { id: 'ai', label: 'AI' },
+    { id: 'files', label: 'Import & export' },
+    { id: 'about', label: 'About' },
   ];
-  const themeOptions = ['system', 'light', 'dark'].map(theme => `<option value="${theme}" ${storageGet('herd-theme', 'system') === theme ? 'selected' : ''}>${theme[0].toUpperCase() + theme.slice(1)}</option>`).join('');
+  // Older entry points name pages that now live inside these sections.
+  const sectionAliases = { overview: 'general', appearance: 'general', folders: 'general', transfer: 'files', connections: 'accounts' };
+  const panels = { general: 'general', accounts: 'connections', ai: 'ai', files: 'transfer', about: 'about' };
+  const themePreference = storageGet('herd-theme', 'system');
+  const toggle = (id, title, detail, checked) => `<label class="settings-row" for="${id}"><div><b>${title}</b><p>${detail}</p></div><input id="${id}" class="settings-switch" type="checkbox" role="switch" ${checked ? 'checked' : ''} /></label>`;
   const storage = storageOverview({ online: navigator.onLine, configuredProvider: typeof saved.clientId === 'string' && saved.clientId.trim() ? saved.provider : null, connection: cloudConnection, folderConnections: deviceFolderLinks() });
+  const stateLabel = state => ({ available: 'Saved locally', connected: 'Connected this session', configured: 'Configured · reconnect', offline: 'Offline', 'folder-connected': 'Folder connected', 'folder-error': 'Folder save failed', 'folder-selected': 'Folder selected · enable saving', 'folder-pending': 'Saving folder…' }[state] || 'Not connected');
   const modal = showDialog('Settings', '', `
-    <div class="settings-layout"><nav class="settings-nav" aria-label="Settings categories">${groups.map(group => `<button type="button" data-settings-section="${group.id}">${html(group.label)}</button>`).join('')}</nav><nav class="settings-subnav" aria-label="Settings pages"></nav><div class="settings-content">
-    <section class="settings-section settings-overview" data-settings-panel="overview"><h3 class="fb-heading">Overview</h3><div class="settings-overview-grid"><div class="fb-card fb-card--pad"><label class="fb-field">Theme<select id="overview-theme-choice">${themeOptions}</select></label><p class="fb-meta">Appearance applies only on this device.</p></div><div class="fb-card fb-card--pad"><h4 class="fb-heading">AI writing</h4><p class="fb-body">${ai.endpoint && ai.model ? 'Endpoint configured. Requests run only when you choose Generate.' : 'No endpoint configured.'}</p><button class="fb-btn fb-btn--text" data-settings-jump="ai">Configure AI →</button></div></div><h4 class="fb-heading">Connections</h4>${storage.map(item => `<div class="settings-connection"><span>${html(item.label)}${item.folderReferences.map(path => `<small class="local-path">${html(path)}</small>`).join('')}</span><b>${html({ available: 'Saved locally', connected: 'Connected this session', configured: 'Configured · reconnect', offline: 'Offline', 'folder-connected': 'Folder connected', 'folder-error': 'Folder save failed', 'folder-selected': 'Folder selected · enable saving', 'folder-pending': 'Saving folder…' }[item.state] || 'Not connected')}</b></div>`).join('')}<button class="fb-btn fb-btn--secondary" data-settings-jump="accounts">Manage accounts</button><p class="fb-meta">Fresh profiles receive four Getting started notes; existing vaults are kept. OAuth uploads require Sync; enabled local folders are written automatically and your desktop client manages their uploads.</p></section>
-    <section class="settings-section" data-settings-panel="appearance" hidden><h3 class="fb-heading">Appearance</h3><label class="fb-field">Theme<select id="theme-choice">${themeOptions}</select></label><p class="fb-body">Light uses the original warm-neutral palette. Dark keeps the slate colors.</p><label class="settings-checkbox"><input id="hide-ai" type="checkbox" ${storageGet('nitrobison-hide-ai', 'false') === 'true' ? 'checked' : ''} />Hide AI buttons</label></section>
-    <section class="settings-section" data-settings-panel="folders" hidden><h3 class="fb-heading">Folders</h3><label class="settings-checkbox"><input id="show-hidden-folders" type="checkbox" ${storageGet('nitrobison-show-hidden-folders', 'false') === 'true' ? 'checked' : ''} />Show hidden folders</label><p class="fb-body">Hide or unhide a folder from its action menu. Hidden folders and their contents are hidden from browsing on this device, not deleted or excluded from backups or sync. Enable this setting to find and unhide them. Selecting a folder never hides the other folders.</p></section>
-    <section class="settings-section" data-settings-panel="connections" hidden><div class="settings-heading"><h3 class="fb-heading">Cloud accounts</h3><span class="fb-pill">Personal vault only</span></div><p class="fb-body">Connect Google Drive or OneDrive to sync the whole personal vault. Only business Google Drive labels display EA. Verification reads account/folder metadata; OneDrive may create its empty app folder on first verification. No notes upload until Sync. Tokens stay in memory.</p><details class="cloud-setup-guide" open><summary>Private / personal account: quickest setup</summary><ol>${nativeDesktop ? '<li>Install and sign in to the Google Drive or OneDrive desktop client with your own personal account.</li><li>Create a notes directory inside its synced folder.</li><li>Open a NitroBison folder → Show folder path → Choose local folder, or Enable Markdown saving for an old path reference.</li><li>Create a note. Check Folder connected and the .md file in Explorer. Your desktop client handles uploads; NitroBison does not claim it has verified a cloud upload.</li>' : '<li>Ask your host for the correct public OAuth client ID, or register your own app using the provider guide below.</li><li>Google: External audience, your Gmail in Test users while Testing, Web client with this exact origin.</li><li>OneDrive: personal Microsoft accounts, SPA callback shown below, tenant consumers.</li><li>Connect and verify the folder, then choose Sync personal vault. A saved client ID alone is not a connection.</li>'}</ol><p>Desktop folder saving needs no OAuth registration. Hosted/web account sync uses the separate provider steps below. Neither workflow makes an employer-owned business drive private.</p></details>
+    <div class="settings-layout"><nav class="settings-nav" aria-label="Settings sections">${groups.map(group => `<button type="button" data-settings-section="${group.id}">${html(group.label)}</button>`).join('')}</nav><div class="settings-content">
+    <section class="settings-section" data-settings-panel="general" hidden>
+      <header class="settings-section-head"><h3 class="fb-heading">General</h3><p>Preferences for this device. They are not part of backups or sync.</p></header>
+      <div class="settings-group">
+        <div class="settings-row"><div><b>Theme</b><p>Light uses the warm-neutral palette, Dark the slate colours.</p></div><div class="view-switch settings-pills" role="group" aria-label="Theme">${['system', 'light', 'dark'].map(theme => `<button type="button" data-theme-choice="${theme}" aria-pressed="${theme === themePreference}">${theme[0].toUpperCase() + theme.slice(1)}</button>`).join('')}</div></div>
+        ${toggle('hide-ai', 'Hide AI buttons', 'Removes AI actions from notes and the toolbar.', storageGet('nitrobison-hide-ai', 'false') === 'true')}
+        ${toggle('show-hidden-folders', 'Show hidden folders', 'Hidden folders stay in backups and sync. Show them to find one and unhide it from its folder menu.', storageGet('nitrobison-show-hidden-folders', 'false') === 'true')}
+      </div>
+    </section>
+    <section class="settings-section" data-settings-panel="connections" hidden>
+      <header class="settings-section-head"><div class="settings-heading"><h3 class="fb-heading">Cloud sync</h3><span class="fb-pill">Personal workspace only</span></div><p>Sync the whole Personal workspace to your own Google Drive or OneDrive. Nothing uploads until you press Sync, and sign-in lasts until you close NitroBison.</p></header>
+      <div class="settings-group">${storage.map(item => `<div class="settings-row"><div><b>${html(item.label)}</b>${item.folderReferences.map(path => `<p class="local-path">${html(path)}</p>`).join('')}</div><span class="settings-state">${html(stateLabel(item.state))}</span></div>`).join('')}</div>
+      <div class="settings-row settings-row--bare"><div><b>Provider</b></div><div class="view-switch settings-pills" role="group" aria-label="Cloud provider">${[['google', 'Google Drive'], ['onedrive', 'OneDrive']].map(([id, label]) => `<button type="button" data-provider-choice="${id}" aria-pressed="false">${label}</button>`).join('')}</div></div>
       <form id="cloud-form" class="dialog-form">
-        <label class="fb-field">Provider<select name="provider"><option value="google" ${config.provider === 'google' ? 'selected' : ''}>Google Drive</option><option value="onedrive" ${config.provider === 'onedrive' ? 'selected' : ''}>OneDrive</option></select></label>
-        <div class="cloud-setup-intro"><b>First time? Start here.</b><p>${nativeDesktop ? 'Use a desktop/public-client registration, not a Web or SPA client. Sign-in opens your system browser and returns through a temporary loopback callback. Existing browser notes do not move automatically: export a JSON backup there and restore it here first.' : 'One person registers an app for this NitroBison address, then copies its public client ID below. An ordinary cloud sign-in is not enough on its own. If someone hosts NitroBison for you, ask them for the client ID.'} You can keep using local notes without setting up a cloud account.</p></div>
-        <details id="google-setup" class="cloud-setup-guide" open><summary><img class="provider-logo" src="/google-drive.svg" alt="" width="24" height="24" />Google Drive — step by step</summary><ol>
+        <select name="provider" hidden><option value="google" ${config.provider === 'google' ? 'selected' : ''}>Google Drive</option><option value="onedrive" ${config.provider === 'onedrive' ? 'selected' : ''}>OneDrive</option></select>
+        <label class="fb-field">Public application client ID<input name="clientId" required value="${html(config.clientId || (provider === 'google' && isAndroid() ? BUILT_IN_GOOGLE_CLIENT_ID : ''))}" autocomplete="off" placeholder="Paste the client ID from your app registration" /></label>
+        <label id="microsoft-tenant-field" class="fb-field" hidden>Microsoft tenant<input name="tenant" value="${html(config.tenant || 'common')}" placeholder="common" disabled /><span class="fb-meta"><code>consumers</code>: personal-only; <code>common</code>: mixed sign-in; <code>organizations</code> or tenant ID: work/school sign-in. Match the registration. Work/school app-folder access is unverified; sign-in alone is not proof of sync support.</span></label>
+        <p class="fb-meta">Client IDs are public identifiers, not passwords. Connect while online and ${nativeDesktop ? 'complete sign-in in your system browser' : isAndroid() ? 'pick your Google account when Android asks' : 'allow popups'}.</p>
+        <div class="form-actions"><button type="submit" class="fb-btn fb-btn--secondary">${cloudConnection ? 'Reconnect account' : 'Connect account'}</button>${nativeDesktop ? '<button class="fb-btn fb-btn--text" type="button" id="cancel-native-auth" hidden>Cancel sign-in</button>' : ''}</div>
+      </form>
+      <div class="cloud-connected"><p class="fb-body" id="cloud-state"></p><div class="form-actions"><button class="fb-btn fb-btn--primary" id="sync-cloud" disabled>${readonly() ? 'Refresh read-only vault' : 'Sync personal vault'}</button><button class="fb-btn fb-btn--secondary" id="disconnect-cloud" ${!cloudConnection ? 'disabled' : ''}>Disconnect</button></div></div>
+      <div class="settings-guides">
+        <details class="cloud-setup-guide"><summary>Simplest option: a synced desktop folder</summary><ol>${nativeDesktop ? '<li>Install and sign in to the Google Drive or OneDrive desktop client with your own personal account.</li><li>Create a notes directory inside its synced folder.</li><li>Open a NitroBison folder → Show folder path → Choose local folder, or Enable Markdown saving for an old path reference.</li><li>Create a note. Check Folder connected and the .md file in Explorer. Your desktop client handles uploads; NitroBison does not claim it has verified a cloud upload.</li>' : '<li>Ask your host for the correct public OAuth client ID, or register your own app using the provider guide below.</li><li>Google: External audience, your Gmail in Test users while Testing, Web client with this exact origin.</li><li>OneDrive: personal Microsoft accounts, SPA callback shown below, tenant consumers.</li><li>Connect and verify the folder, then choose Sync personal vault. A saved client ID alone is not a connection.</li>'}</ol><p>Desktop folder saving needs no OAuth registration. Hosted/web account sync uses the separate provider steps. Neither workflow makes an employer-owned business drive private.</p></details>
+        <details id="google-setup" class="cloud-setup-guide"><summary><img class="provider-logo" src="/google-drive.svg" alt="" width="20" height="20" />Set up Google Drive access</summary><p>${nativeDesktop ? 'Use a desktop/public-client registration, not a Web or SPA client. Sign-in opens your system browser and returns through a temporary loopback callback. Existing browser notes do not move automatically: export a JSON backup there and restore it here first.' : 'One person registers an app for this NitroBison address, then copies its public client ID above. An ordinary cloud sign-in is not enough on its own. If someone hosts NitroBison for you, ask them for the client ID.'}</p><ol>
           <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a>. Create or select a project, then find <b>APIs &amp; Services → Library</b> and enable <b>Google Drive API</b>.</li>
           <li>Open <b>Google Auth Platform</b>. Complete <b>Branding</b> with an app name and contact email. For a personal Gmail account, choose an <b>External</b> audience and add your Google email under <b>Test users</b> while testing. <b>Internal</b> is for users in your own Google Workspace organization.</li>
           <li>Under <b>Data Access</b>, request <code>https://www.googleapis.com/auth/drive.file</code> plus <code>openid profile email</code>. File access stays app-authorized; identity metadata distinguishes personal accounts from Workspace EA.</li>
-          <li>Under <b>Clients</b>, create an OAuth client of type ${nativeDesktop ? '<b>Desktop app</b>, in the same project as your web client if you have one. No JavaScript origin or client secret is needed. A web-created vault may not be visible to this client: back it up first. Creating a new cloud vault requires a separate confirmation and does not merge an invisible web copy.' : `<b>Web application</b>. Add this exact <b>Authorized JavaScript origin</b>: <code class="setup-value">${html(location.origin)}</code>Google does not use the Microsoft callback below. Do not add a path to the origin.`}</li>
-          <li>Copy the <b>Client ID</b> ending in <code>.apps.googleusercontent.com</code> into the field below. Do not copy a client secret or upload a credentials file.</li>
+          <li>Under <b>Clients</b>, create an OAuth client of type ${nativeDesktop ? '<b>Desktop app</b>, in the same project as your web client if you have one. No JavaScript origin or client secret is needed. A web-created vault may not be visible to this client: back it up first. Creating a new cloud vault requires a separate confirmation and does not merge an invisible web copy.' : `<b>Web application</b>. Add this exact <b>Authorized JavaScript origin</b>: <code class="setup-value">${html(location.origin)}</code>Google does not use the Microsoft callback. Do not add a path to the origin.`}</li>
+          <li>Copy the <b>Client ID</b> ending in <code>.apps.googleusercontent.com</code> into the field above. Do not copy a client secret or upload a credentials file.</li>
           <li>Press <b>Connect account</b>, ${nativeDesktop ? 'complete sign-in in your system browser' : 'allow the sign-in popup'}, and choose your Google account. Then press <b>Sync personal vault</b> to merge your notes. Nothing uploads just because you connect.</li>
         </ol><p>Work/Workspace accounts may need an administrator to approve this app. Testing is not the same as publishing an app for everyone.</p></details>
-        <details id="onedrive-setup" class="cloud-setup-guide" open hidden><summary><img class="provider-logo" src="/onedrive.svg" alt="" width="24" height="24" />OneDrive — step by step</summary><ol>
+        <details id="onedrive-setup" class="cloud-setup-guide" hidden><summary><img class="provider-logo" src="/onedrive.svg" alt="" width="20" height="20" />Set up OneDrive access</summary><ol>
           <li>Open <a href="https://entra.microsoft.com/" target="_blank" rel="noopener noreferrer">Microsoft Entra admin center</a>, then <b>App registrations → New registration</b>. If you cannot register an app, ask your administrator or NitroBison host to do this part.</li>
           <li>Name it <b>NitroBison</b>. Personal Microsoft accounts are the documented target for this permission. Choose <b>Personal Microsoft accounts only</b> for that setup, or <b>Accounts in any organizational directory and personal Microsoft accounts</b> for a mixed registration. Work/school sign-in does not guarantee app-folder access; Microsoft's documentation conflicts.</li>
           <li>In <b>Authentication → Add a platform</b>, select ${nativeDesktop ? '<b>Mobile and desktop applications</b> on the <b>same Entra application</b> used by the web client. Add <code class="setup-value">http://localhost</code> as the system-browser loopback redirect; the app chooses a temporary port. A different application ID uses a different OneDrive app folder.' : `<b>Single-page application</b>, not Web. Add this exact redirect URI: <code class="setup-value">${html(location.origin)}/oauth-callback.html</code>If the portal rejects an HTTP <code>127.0.0.1</code> callback, ask your host to register it using Microsoft's documented manifest procedure. Do not change hostnames without backing up your local notes: <code>localhost</code> has separate storage.`}</li>
           <li>In <b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b>, add <code>Files.ReadWrite.AppFolder</code>. Do not choose Application permissions or create a client secret. Your organization may require administrator consent.</li>
-          <li>Return to the app's <b>Overview</b> and copy its <b>Application (client) ID</b> into the field below. Set the tenant to <code>consumers</code> for personal-only, <code>common</code> for a mixed registration, or your Directory (tenant) ID for a single organization. Work/school app-folder sync is unverified and may be blocked by tenant policy.</li>
+          <li>Return to the app's <b>Overview</b> and copy its <b>Application (client) ID</b> into the field above. Set the tenant to <code>consumers</code> for personal-only, <code>common</code> for a mixed registration, or your Directory (tenant) ID for a single organization. Work/school app-folder sync is unverified and may be blocked by tenant policy.</li>
           <li>Press <b>Connect account</b>, finish Microsoft sign-in, then press <b>Sync personal vault</b>. OneDrive needs to be provisioned for that account. The vault is stored in this app's folder, not an arbitrary SharePoint or Teams library.</li>
         </ol></details>
-        <label class="fb-field">Public application client ID<input name="clientId" required value="${html(config.clientId || (provider === 'google' && isAndroid() ? BUILT_IN_GOOGLE_CLIENT_ID : ''))}" autocomplete="off" placeholder="Paste the client ID from your app registration" /></label>
-        <label id="microsoft-tenant-field" class="fb-field" hidden>Microsoft tenant<input name="tenant" value="${html(config.tenant || 'common')}" placeholder="common" disabled /><span class="fb-meta"><code>consumers</code>: personal-only; <code>common</code>: mixed sign-in; <code>organizations</code> or tenant ID: work/school sign-in. Match the registration. Work/school app-folder access is unverified; sign-in alone is not proof of sync support.</span></label>
-        <p class="fb-meta">Connect while online and ${nativeDesktop ? 'complete sign-in in your system browser' : isAndroid() ? 'pick your Google account when Android asks' : 'allow popups'}. Client IDs are public identifiers, not passwords. Tokens stay in memory: reconnect after reopening NitroBison. Sync covers the whole personal vault; it does not browse arbitrary shared/team drives.</p>
-        <div class="form-actions"><button class="fb-btn fb-btn--secondary">${cloudConnection ? 'Reconnect account' : 'Connect account'}</button>${nativeDesktop ? '<button class="fb-btn fb-btn--text" type="button" id="cancel-native-auth" hidden>Cancel sign-in</button>' : ''}</div>
-      </form>
-      <div class="cloud-connected"><p class="fb-body" id="cloud-state"></p><div class="form-actions"><button class="fb-btn fb-btn--primary" id="sync-cloud" disabled>${readonly() ? 'Refresh read-only vault' : 'Sync personal vault'}</button><button class="fb-btn fb-btn--secondary" id="disconnect-cloud" ${!cloudConnection ? 'disabled' : ''}>Disconnect</button></div></div>
+      </div>
     </section>
-    <section class="settings-section" data-settings-panel="transfer" hidden><h3 class="fb-heading">Import & export</h3><p class="fb-body">Markdown files are portable. A JSON backup also preserves folders and note IDs. Import adds notes; restore replaces the current vault after making a recovery backup.</p>
-      <div class="settings-buttons"><button class="fb-btn fb-btn--secondary" data-action="import-md" ${readonly() ? 'disabled' : ''}>Import Markdown files</button><button class="fb-btn fb-btn--secondary" data-action="import-folder" ${readonly() || !('webkitdirectory' in document.createElement('input')) ? 'disabled' : ''}>Import Markdown folder</button><button class="fb-btn fb-btn--secondary" data-action="export-vault" ${!nativeDesktop && !('showDirectoryPicker' in window) ? 'disabled aria-describedby="folder-export-help"' : ''}>Export Markdown folder</button><button class="fb-btn fb-btn--secondary" data-action="export-note" ${!currentNote() ? 'disabled' : ''}>Download current note</button><button class="fb-btn fb-btn--secondary" data-action="backup">Download JSON backup</button><button class="fb-btn fb-btn--secondary" data-action="restore" ${readonly() ? 'disabled' : ''}>Restore JSON backup</button></div>
-      <p class="fb-meta" id="folder-export-help">${nativeDesktop ? 'Folder export uses the native directory chooser and creates portable Markdown files.' : 'Folder export is available in browsers with directory access, such as desktop Chrome and Edge. In other browsers, download individual Markdown notes or a complete JSON backup.'} Select an empty destination folder to avoid conflicts. Existing differing files are not overwritten.</p>
-    </section>
-    <section class="settings-section" data-settings-panel="about" hidden><h3 class="fb-heading">${nativeDesktop ? 'Desktop application' : 'Installation'}</h3><p class="fb-body">${nativeDesktop ? 'The interface is bundled for offline use. Browser notes use a different profile: export a JSON backup there and restore it here. Updates are manual.' : 'Install NitroBison for a focused window and offline access after caching completes.'} Keep external backups before removing app data.</p><p class="fb-meta">NitroBison ${APP_VERSION}</p><button type="button" class="fb-btn fb-btn--secondary" id="check-updates">Check for updates</button><p id="update-status" class="fb-body" role="status"></p>${nativeDesktop ? '' : `<button class="fb-btn fb-btn--secondary" data-action="install">${icon('download')}Installation help</button>`}</section>
     <section class="settings-section" data-settings-panel="ai" hidden>
-      <div class="settings-heading"><h3 class="fb-heading" id="ai-provider-heading">AI endpoint &amp; key</h3><span class="fb-pill">OpenAI-compatible</span></div>
-      <p class="fb-body">Choose a provider in the middle menu (or enter any custom OpenAI-compatible URL below). Generate from an explicit <code>/AI your request</code> line, or use the <b>Revise Page</b> section in Note details to revise the active note. Nothing is sent automatically.</p>
-      <div id="ai-provider-guide" class="cloud-setup-guide ai-provider-guide"></div>
+      <header class="settings-section-head"><div class="settings-heading"><h3 class="fb-heading">AI</h3><span class="fb-pill">OpenAI-compatible</span></div><p>Use your own key with any OpenAI-compatible provider. Nothing is sent until you run <code>/AI</code> in a note or use Revise page in Note details.</p></header>
+      <div class="settings-chips" role="group" aria-label="AI provider">${Object.entries(aiProviders).map(([id, item]) => `<button type="button" class="fb-chip" data-ai-provider="${id}" aria-pressed="false">${html(item.label)}</button>`).join('')}</div>
+      <div id="ai-provider-guide" class="ai-provider-guide"></div>
       <form id="ai-config-form" class="dialog-form">
         <label class="fb-field">Chat-completions endpoint<input name="endpoint" type="url" required maxlength="4096" value="${html(ai.endpoint)}" placeholder="https://api.openai.com/v1/chat/completions" autocomplete="off" /></label>
         <label class="fb-field">Model<input name="model" required maxlength="256" value="${html(ai.model)}" placeholder="Model ID from your provider" autocomplete="off" /></label>
         <label class="fb-field">API key <span class="fb-meta" id="ai-key-hint"></span><input name="apiKey" type="password" maxlength="8192" value="${html(aiSettings.apiKey)}" placeholder="Paste API key (leave empty for unauthenticated local models)" autocomplete="off" /></label>
-        <label class="settings-checkbox"><input type="checkbox" name="remember" ${aiSettings.remember ? 'checked' : ''} />Remember endpoint, model and API key on this device</label>
-        <p class="fb-notice">${nativeDesktop ? 'Remembered settings use OS-encrypted storage in this application profile. They are not included in note backups or cloud sync.' : 'Remembering stores the API key in this browser profile. Browser storage is not a secure secret vault: same-origin scripts and people with access to the profile can read it.'} Leave unchecked for this session only; applying that choice clears previously remembered settings.</p>
+        <div class="settings-group"><label class="settings-row" for="ai-remember"><div><b>Remember on this device</b><p>${nativeDesktop ? 'Stored with OS encryption in this app profile, outside note backups and sync.' : 'Stored in this browser profile, which is not a secure secret vault: same-origin scripts and people with access to the profile can read it.'} Turned off, settings last for this session and applying clears anything remembered.</p></div><input id="ai-remember" class="settings-switch" type="checkbox" role="switch" name="remember" ${aiSettings.remember ? 'checked' : ''} /></label></div>
         <p class="fb-meta">Never share screenshots containing an API key; revoke any exposed key immediately. Requests time out after 120 seconds and provider charges may apply.</p>
         <div class="form-actions"><button type="button" class="fb-btn fb-btn--text" id="clear-ai-key">Clear key</button><button type="button" class="fb-btn fb-btn--secondary" id="test-ai-connection">Test connection</button><button class="fb-btn fb-btn--primary">Apply AI settings</button></div>
         <div id="ai-config-status" class="settings-feedback" role="status" hidden>${icon('ai')}<span id="ai-config-message"></span>${button('dismiss-ai-feedback', 'Dismiss AI status', 'close', 'type="button"')}</div>
       </form>
     </section>
+    <section class="settings-section" data-settings-panel="transfer" hidden>
+      <header class="settings-section-head"><h3 class="fb-heading">Import & export</h3><p>Markdown files are portable. A JSON backup also keeps folders and note IDs.</p></header>
+      <div class="settings-group">
+        <div class="settings-row"><div><b>Backup</b><p>The whole workspace as one JSON file. Restoring replaces the workspace after keeping a recovery copy.</p></div><div class="settings-row-actions"><button class="fb-btn fb-btn--secondary" data-action="backup">Download</button><button class="fb-btn fb-btn--secondary" data-action="restore" ${readonly() ? 'disabled' : ''}>Restore</button></div></div>
+        <div class="settings-row"><div><b>Import Markdown</b><p>Adds notes; existing notes are never overwritten.</p></div><div class="settings-row-actions"><button class="fb-btn fb-btn--secondary" data-action="import-md" ${readonly() ? 'disabled' : ''}>Files</button><button class="fb-btn fb-btn--secondary" data-action="import-folder" ${readonly() || !('webkitdirectory' in document.createElement('input')) ? 'disabled' : ''}>Folder</button></div></div>
+        <div class="settings-row"><div><b>Export Markdown</b><p id="folder-export-help">${nativeDesktop ? 'Writes portable Markdown files to a folder you choose.' : 'Folder export needs a browser with directory access, such as desktop Chrome or Edge.'} Choose an empty folder; differing files are never overwritten.</p></div><div class="settings-row-actions"><button class="fb-btn fb-btn--secondary" data-action="export-vault" ${!nativeDesktop && !('showDirectoryPicker' in window) ? 'disabled aria-describedby="folder-export-help"' : ''}>Folder</button><button class="fb-btn fb-btn--secondary" data-action="export-note" ${!currentNote() ? 'disabled' : ''}>Current note</button></div></div>
+      </div>
+    </section>
+    <section class="settings-section" data-settings-panel="about" hidden>
+      <header class="settings-section-head"><h3 class="fb-heading">About</h3><p>${nativeDesktop ? 'The interface is bundled for offline use. Browser notes use a different profile: export a JSON backup there and restore it here.' : 'Install NitroBison for a focused window and offline access after caching completes.'} Keep external backups before removing app data.</p></header>
+      <div class="settings-group">
+        <div class="settings-row"><div><b>NitroBison ${APP_VERSION}</b><p id="update-status" role="status">${nativeDesktop ? 'Checks GitHub for a newer version.' : 'Runs in your browser.'}</p></div><button type="button" class="fb-btn fb-btn--secondary" id="check-updates">Check for updates</button></div>
+        ${nativeDesktop ? '' : `<div class="settings-row"><div><b>Install the app</b><p>Get a focused window and offline access.</p></div><button class="fb-btn fb-btn--secondary" data-action="install">${icon('download')}Installation help</button></div>`}
+      </div>
+    </section>
     </div></div>`);
-  for (const selector of ['#theme-choice', '#overview-theme-choice']) $(selector, modal).addEventListener('change', event => { setTheme(event.target.value); $('#theme-choice', modal).value = event.target.value; $('#overview-theme-choice', modal).value = event.target.value; });
+  modal.querySelectorAll('[data-theme-choice]').forEach(choice => choice.addEventListener('click', () => {
+    setTheme(choice.dataset.themeChoice);
+    modal.querySelectorAll('[data-theme-choice]').forEach(item => item.setAttribute('aria-pressed', String(item === choice)));
+  }));
   $('#check-updates', modal).addEventListener('click', async event => {
     const status = $('#update-status', modal);
     const button = event.currentTarget;
+    const step = button.dataset.step;
+    const ready = version => { button.dataset.step = 'install'; button.textContent = 'Restart to update'; status.textContent = `NitroBison ${version} is downloaded. Restart to finish; your notes stay as they are.`; };
     button.disabled = true;
-    status.textContent = 'Checking GitHub…';
     try {
+      if (step === 'install') {
+        await flushDrafts();
+        if (pending || failedDrafts.size || deviceFoldersWriting) { status.textContent = 'Wait for saving to finish, then try again.'; return; }
+        status.textContent = 'Restarting to update…';
+        await nativeDesktop.installUpdate();
+        return;
+      }
+      if (step === 'download') {
+        const stop = nativeDesktop.onUpdateProgress(percent => { if (Number.isInteger(percent)) status.textContent = `Downloading ${button.dataset.version}… ${percent}%`; });
+        try { await nativeDesktop.downloadUpdate(); } finally { stop(); }
+        ready(button.dataset.version);
+        return;
+      }
+      status.textContent = 'Checking GitHub…';
+      const found = nativeDesktop?.checkUpdate ? await nativeDesktop.checkUpdate() : { supported: false };
+      if (found.supported) {
+        if (!found.available) status.textContent = `You're up to date (${APP_VERSION}).`;
+        else if (!found.ready) status.textContent = `NitroBison ${found.version} is still being published. Try again in a few minutes.`;
+        else if (found.downloaded) ready(found.version);
+        else { button.dataset.step = 'download'; button.dataset.version = found.version; button.textContent = `Update to ${found.version}`; status.textContent = `NitroBison ${found.version} is available.`; }
+        return;
+      }
       const response = await fetch('https://api.github.com/repos/emiltange/NitroBison/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
       if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
       const release = await response.json();
@@ -1547,7 +1597,7 @@ function settingsDialog(section = 'overview', page = null) {
         ? `NitroBison ${html(latest)} is available. <a href="${html(releaseUrl)}" target="_blank" rel="noopener noreferrer">Download it from GitHub</a>.`
         : `You're up to date (${html(APP_VERSION)}).`;
     } catch (error) {
-      status.textContent = `Could not check for updates: ${error.message}`;
+      status.textContent = step === 'download' ? `The download failed: ${error.message} Try again.` : `Could not check for updates: ${error.message}`;
     } finally { button.disabled = false; }
   });
   $('#hide-ai', modal).addEventListener('change', event => { storageSet('nitrobison-hide-ai', String(event.target.checked)); applyHideAI(); });
@@ -1583,12 +1633,13 @@ function settingsDialog(section = 'overview', page = null) {
     $('#microsoft-tenant-field', modal).hidden = !microsoft;
     $('[name="tenant"]', modal).disabled = !microsoft;
     const entry = storage.find(item => item.id === providerChoice.value);
-    $('.settings-heading h3', modal).textContent = entry.label;
+    modal.querySelectorAll('[data-provider-choice]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.providerChoice === providerChoice.value)));
     $('#cloud-state', modal).textContent = `${entry.detail}${entry.folderReferences.length ? ` Folder: ${entry.folderReferences.join(' · ')}` : ''}${readonly() && cloudConnection?.connected ? ' Connected vault is read-only; refresh never uploads.' : ''}${workspace.id === 'personal' ? '' : ` Cloud sync is only available in “${workspace.workspaces.find(item => item.id === 'personal')?.name || 'Personal workspace'}”; this workspace stays on this device.`}`;
     const sameProvider = cloudConnection?.connected && (cloudConnection.name === 'OneDrive' ? 'onedrive' : 'google') === providerChoice.value;
     $('#sync-cloud', modal).disabled = !sameProvider || !navigator.onLine || workspace.id !== 'personal';
   };
   providerChoice.addEventListener('change', updateProviderSetup);
+  modal.querySelectorAll('[data-provider-choice]').forEach(choice => choice.addEventListener('click', () => { providerChoice.value = choice.dataset.providerChoice; updateProviderSetup(); }));
   updateProviderSetup();
   const detectAIProviderPage = () => {
     const currentUrl = ($('#ai-config-form [name="endpoint"]', modal)?.value || ai.endpoint || '').toLowerCase();
@@ -1601,13 +1652,13 @@ function settingsDialog(section = 'overview', page = null) {
   };
   const renderAIProviderGuide = providerKey => {
     const info = aiProviders[providerKey] || aiProviders.openai;
-    $('#ai-provider-heading', modal).textContent = `${info.label} — setup & key`;
+    modal.querySelectorAll('[data-ai-provider]').forEach(item => item.setAttribute('aria-pressed', String(item.dataset.aiProvider === providerKey)));
     $('#ai-key-hint', modal).textContent = info.keyHint;
     const extraPreset = providerKey === 'local'
       ? `<button type="button" class="fb-btn fb-btn--secondary" data-ai-preset-endpoint="http://127.0.0.1:1234/v1/chat/completions" data-ai-preset-model="local-model">Use LM Studio preset (:1234)</button>`
       : '';
     const presetLabel = providerKey === 'copilot' ? 'Use Foundry template' : providerKey === 'local' ? 'Use Ollama preset (:11434)' : `Use ${info.label.split(' ')[0]} preset`;
-    $('#ai-provider-guide', modal).innerHTML = `<div class="ai-guide-header"><b>${html(info.label)} step-by-step</b><div class="ai-preset-actions"><button type="button" class="fb-btn fb-btn--secondary" data-ai-preset-endpoint="${html(info.endpoint)}" data-ai-preset-model="${html(info.model)}">${html(presetLabel)}</button>${extraPreset}</div></div><ol>${info.steps.map(step => `<li>${step}</li>`).join('')}</ol><div class="ai-preset-preview"><span>Endpoint: <code>${html(info.endpoint)}</code></span><span>Example model: <code>${html(info.model)}</code></span></div><p class="fb-meta">${html(info.note)}</p>`;
+    $('#ai-provider-guide', modal).innerHTML = `<div class="ai-guide-header"><p class="fb-meta">${html(info.note)}</p><div class="ai-preset-actions"><button type="button" class="fb-btn fb-btn--secondary" data-ai-preset-endpoint="${html(info.endpoint)}" data-ai-preset-model="${html(info.model)}">${html(presetLabel)}</button>${extraPreset}</div></div><details class="cloud-setup-guide"><summary>How to get a ${html(info.label)} key</summary><ol>${info.steps.map(step => `<li>${step}</li>`).join('')}</ol><div class="ai-preset-preview"><span>Endpoint: <code>${html(info.endpoint)}</code></span><span>Example model: <code>${html(info.model)}</code></span></div></details>`;
   };
   $('#ai-provider-guide', modal).addEventListener('click', event => {
     const preset = event.target.closest('[data-ai-preset-endpoint]');
@@ -1618,22 +1669,21 @@ function settingsDialog(section = 'overview', page = null) {
     }
     $('#ai-config-form [name="apiKey"]', modal).focus();
   });
-  let activeSection;
+  modal.querySelectorAll('[data-ai-provider]').forEach(choice => choice.addEventListener('click', () => renderAIProviderGuide(choice.dataset.aiProvider)));
+  // page picks a provider inside its section: 'google'/'onedrive' for Cloud sync, 'ai-<provider>' for AI.
   const activateSettings = (sectionId, pageId) => {
-    const normalizedSection = sectionId === 'ai' || String(pageId || '').startsWith('ai-') ? 'ai' : sectionId;
-    const group = groups.find(item => item.id === normalizedSection) || groups[0];
-    const fallbackPage = group.id === 'accounts' && ['google', 'onedrive'].includes(saved.provider) ? saved.provider : group.id === 'ai' ? detectAIProviderPage() : group.pages[0][0];
-    const selectedPage = group.pages.some(([id]) => id === pageId) ? pageId : fallbackPage;
-    activeSection = group.id;
+    const pageSection = ['google', 'onedrive'].includes(pageId) ? 'accounts' : String(pageId || '').startsWith('ai-') ? 'ai' : null;
+    const id = pageSection || sectionAliases[sectionId] || sectionId;
+    const group = groups.find(item => item.id === id) || groups[0];
     modal.querySelectorAll('[data-settings-section]').forEach(control => control.setAttribute('aria-current', control.dataset.settingsSection === group.id ? 'page' : 'false'));
-    $('.settings-subnav', modal).innerHTML = group.pages.map(([id, label]) => `<button type="button" data-settings-page="${id}" ${id === selectedPage ? 'aria-current="page"' : ''}>${html(label)}</button>`).join('');
-    const panel = ['google', 'onedrive'].includes(selectedPage) ? 'connections' : selectedPage.startsWith('ai-') ? 'ai' : selectedPage;
-    modal.querySelectorAll('[data-settings-panel]').forEach(item => { item.hidden = item.dataset.settingsPanel !== panel; });
-    if (['google', 'onedrive'].includes(selectedPage)) { providerChoice.value = selectedPage; updateProviderSetup(); }
-    if (selectedPage.startsWith('ai-')) renderAIProviderGuide(selectedPage.slice(3));
+    // On phones the sections scroll sideways; keep the current one in view.
+    modal.querySelector(`[data-settings-section="${group.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    modal.querySelectorAll('[data-settings-panel]').forEach(item => { item.hidden = item.dataset.settingsPanel !== panels[group.id]; });
+    if (group.id === 'accounts') { providerChoice.value = ['google', 'onedrive'].includes(pageId) ? pageId : ['google', 'onedrive'].includes(saved.provider) ? saved.provider : 'google'; updateProviderSetup(); }
+    if (group.id === 'ai') renderAIProviderGuide((String(pageId || '').startsWith('ai-') ? pageId : detectAIProviderPage()).slice(3));
     $('.settings-content', modal).scrollTop = 0;
   };
-  $('.settings-layout', modal).addEventListener('click', event => { const category = event.target.closest('[data-settings-section], [data-settings-jump]'); const subpage = event.target.closest('[data-settings-page]'); if (category) activateSettings(category.dataset.settingsSection || category.dataset.settingsJump); else if (subpage) activateSettings(activeSection, subpage.dataset.settingsPage); });
+  $('.settings-nav', modal).addEventListener('click', event => { const control = event.target.closest('[data-settings-section]'); if (control) activateSettings(control.dataset.settingsSection); });
   activateSettings(section, page);
   $('#cloud-form', modal).addEventListener('submit', event => {
     event.preventDefault();

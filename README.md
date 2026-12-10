@@ -4,7 +4,7 @@ Offline-first Markdown workspace for connected notes, projects and graphs. Notes
 
 ## Download
 
-**[⬇ Download NitroBison for Windows (x64)](https://github.com/emiltange/NitroBison/releases/latest/download/NitroBison-1.6.13-windows-x64-setup.exe)**. Older versions are on the [releases page](https://github.com/emiltange/NitroBison/releases). Run it and pick an install folder. You don't need to install Node.js or run a server. To read Markdown or text files in NitroBison, right-click one → **Open with** → **Choose another app** → **NitroBison** → **Always**.
+**[⬇ Download NitroBison for Windows (x64)](https://github.com/emiltange/NitroBison/releases/latest/download/NitroBison-1.6.14-windows-x64-setup.exe)**. Older versions are on the [releases page](https://github.com/emiltange/NitroBison/releases). Run it and pick an install folder. You don't need to install Node.js or run a server. From 1.6.14 on, newer versions install from **Settings → About → Check for updates**. To read Markdown or text files in NitroBison, right-click one → **Open with** → **Choose another app** → **NitroBison** → **Always**.
 
 The installer isn't code-signed yet (signing through SignPath is being set up), so Windows SmartScreen may warn you. Choose **More info → Run anyway**.
 
@@ -45,8 +45,8 @@ docker compose up --build -d     # http://127.0.0.1:3000
 
 ## Good to know
 
-- **Backups:** browser storage can be cleared. Export a JSON backup regularly from **Settings → Data & files**.
-- **Cloud sync** and **AI** are optional and configured in **Settings**. You can hide the AI buttons under **Settings → General → Appearance**.
+- **Backups:** browser storage can be cleared. Export a JSON backup regularly from **Settings → Import & export**.
+- **Cloud sync** and **AI** are optional and configured in **Settings**. You can hide the AI buttons under **Settings → General**.
 - **Same address:** keep using the same host and port (`localhost` and `127.0.0.1` count as different sites), or the browser won't find your existing notes.
 
 More detail: [desktop](docs/DESKTOP.md) · [cloud setup](docs/CLOUD.md) · [plugins](docs/PLUGINS.md) · [changelog](CHANGELOG.md)

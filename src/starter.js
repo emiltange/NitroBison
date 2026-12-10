@@ -15,7 +15,7 @@ These four notes are ordinary Markdown: edit, rename, move or delete them whenev
 
 ## Keep a backup
 
-Local browser storage can be cleared or evicted. Use Settings → Data & files to export a complete JSON backup. Markdown export makes portable documents, while JSON also preserves note identities, timestamps and deletion markers.
+Local browser storage can be cleared or evicted. Use Settings → Import & export to export a complete JSON backup. Markdown export makes portable documents, while JSON also preserves note identities, timestamps and deletion markers.
 `,
   },
   {
@@ -40,7 +40,7 @@ Open Graph for Notes or Folders. Its left submenu contains graph controls, selec
 
 ## Take your notes with you
 
-Import Markdown files, export Markdown, or export and restore complete JSON backups from Settings → Data & files. On desktop, link a real device folder and explicitly enable Markdown saving to write portable files there. This is outbound-only: external files are not automatically imported, and conflicting external edits stop a write rather than being overwritten.
+Import Markdown files, export Markdown, or export and restore complete JSON backups from Settings → Import & export. On desktop, link a real device folder and explicitly enable Markdown saving to write portable files there. This is outbound-only: external files are not automatically imported, and conflicting external edits stop a write rather than being overwritten.
 
 Google Drive and OneDrive connections synchronize the whole personal vault only when you explicitly sync. A linked local folder is not proof of a cloud upload; an installed provider sync client handles those uploads separately.
 
@@ -125,7 +125,7 @@ AI is optional. Your notes, links and graph work without it. Never put API keys 
 
 ## Configure a model
 
-Open Settings → AI → Endpoint & key. Supply the full OpenAI-compatible chat-completions URL, a model available to your account, and an API key if required. Use HTTPS, or loopback HTTP for a local model. Web endpoints must allow browser CORS. Provider charges and generated-content accuracy are your responsibility.
+Open Settings → AI. Supply the full OpenAI-compatible chat-completions URL, a model available to your account, and an API key if required. Use HTTPS, or loopback HTTP for a local model. Web endpoints must allow browser CORS. Provider charges and generated-content accuracy are your responsibility.
 
 Choose whether settings last for this session or are remembered on this device. Session settings disappear on reload or reopening. Remembering on desktop saves the key with OS encryption in the app's private profile. Remembering in a web browser uses browser storage, which is not secure secret storage. Do not remember a key on a shared or untrusted device. Disabling remembering removes saved AI settings; clearing a key removes it from the saved configuration when remembering is enabled.
 

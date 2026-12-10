@@ -19,4 +19,12 @@ contextBridge.exposeInMainWorld('nitrobisonDesktop', Object.freeze({
   cancelAI: () => ipcRenderer.invoke('desktop:cancel-ai'),
   takeOpenedFiles: () => ipcRenderer.invoke('desktop:take-opened-files'),
   onFilesOpened: callback => { ipcRenderer.on('desktop:files-opened', () => callback()); },
+  checkUpdate: () => ipcRenderer.invoke('desktop:check-update'),
+  downloadUpdate: () => ipcRenderer.invoke('desktop:download-update'),
+  installUpdate: () => ipcRenderer.invoke('desktop:install-update'),
+  onUpdateProgress: callback => {
+    const listener = (_event, percent) => callback(percent);
+    ipcRenderer.on('desktop:update-progress', listener);
+    return () => ipcRenderer.removeListener('desktop:update-progress', listener);
+  },
 }));

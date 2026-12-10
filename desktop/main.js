@@ -1,4 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, session, shell } from 'electron';
+import { spawn } from 'node:child_process';
+import { rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_URL, isAppPage, serveApp } from './protocol.js';
@@ -8,6 +10,7 @@ import { inspectDirectory, syncLinkedFolders } from './linked-folders.js';
 import { generateAI, chatAI } from '../src/ai.js';
 import { loadAISettings, saveAISettings } from './ai-settings.js';
 import { readOpenedFiles } from './opened-files.js';
+import { downloadUpdate, INSTALL_ARGS, pickUpdate, RELEASES_API } from './updater.js';
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.enableSandbox();
@@ -21,6 +24,9 @@ let aiGeneration;
 let fileWrites = Promise.resolve();
 let openedFiles = [];
 let pendingFileWrites = 0;
+let update = null;
+let updateDownload = null;
+let installOnQuit = null;
 const windowsTitlebar = process.platform === 'win32';
 const titlebarHeight = 66;
 
@@ -89,11 +95,13 @@ async function createWindow() {
   win.webContents.on('will-redirect', event => event.preventDefault());
   win.webContents.on('will-attach-webview', event => event.preventDefault());
   win.webContents.on('will-prevent-unload', () => {
+    installOnQuit = null; // the quit was cancelled, so a later ordinary close must not install
     void dialog.showMessageBox(win, { type: 'warning', title: 'Your notes need saving', message: 'NitroBison is staying open to protect unsaved changes.', detail: 'Wait for saving to finish, or retry the failed save before closing the app.', buttons: ['Keep editing'] });
   });
   win.on('close', event => {
     if (!pendingFileWrites) return;
     event.preventDefault();
+    installOnQuit = null;
     void dialog.showMessageBox(win, { type: 'warning', title: 'Device data is saving', message: 'Wait for device settings and linked-folder saving to finish before closing.', detail: 'Your local notes remain in NitroBison. Any device-saving error will be shown in the workspace.', buttons: ['Keep editing'] });
   });
   win.on('closed', () => { authorization?.abort(new Error('Sign-in cancelled because the application window closed.')); aiGeneration?.abort(); window = null; });
@@ -108,6 +116,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
   app.on('activate', () => { if (!window && app.isReady()) void createWindow(); });
   app.on('before-quit', () => { authorization?.abort(new Error('Sign-in cancelled.')); aiGeneration?.abort(); });
+  // Every window has closed without objection, so no unsaved work is left when the installer replaces the app.
+  app.on('will-quit', () => { if (installOnQuit) spawn(installOnQuit, INSTALL_ARGS, { detached: true, stdio: 'ignore' }).unref(); });
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -166,6 +176,34 @@ if (!app.requestSingleInstanceLock()) {
       return result.response === 1;
     });
     handle('desktop:take-opened-files', () => openedFiles.splice(0));
+    // The last update's installer is no longer needed; if it is still finishing, the next start removes it.
+    void rm(join(app.getPath('temp'), 'NitroBison-update'), { recursive: true, force: true }).catch(() => {});
+    // Installed Windows builds only; elsewhere the page links to the release instead.
+    handle('desktop:check-update', async () => {
+      if (process.platform !== 'win32' || !app.isPackaged) return { supported: false };
+      const response = await net.fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!response.ok) throw new Error(`GitHub answered ${response.status}.`);
+      const found = pickUpdate(await response.json(), app.getVersion());
+      if (found.ready && update?.version !== found.version) update = found;
+      return { supported: true, version: found.version, available: found.available, ready: Boolean(found.ready), downloaded: Boolean(found.ready && update?.path) };
+    });
+    handle('desktop:download-update', () => {
+      if (!update?.ready) throw new Error('Check for updates first.');
+      if (update.path) return true;
+      let shown = -1;
+      const target = update;
+      updateDownload ??= downloadUpdate(target, join(app.getPath('temp'), 'NitroBison-update'), {
+        fetch: net.fetch,
+        onProgress: fraction => { const percent = Math.floor(fraction * 100); if (percent !== shown) { shown = percent; window?.webContents.send('desktop:update-progress', percent); } },
+      }).then(path => { target.path = path; return true; }).finally(() => { updateDownload = null; });
+      return updateDownload;
+    });
+    // shortcut: a silent per-user update cannot write to a folder that needs admin rights; such installs keep updating by hand from the release page.
+    handle('desktop:install-update', () => {
+      if (!update?.path) throw new Error('Download the update first.');
+      installOnQuit = update.path;
+      app.quit();
+    });
     await queueOpenedFiles(process.argv);
     await createWindow();
   }).catch(error => { dialog.showErrorBox('Cannot start NitroBison', error.message); app.quit(); });

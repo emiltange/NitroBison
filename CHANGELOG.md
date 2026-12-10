@@ -1,5 +1,10 @@
 # Changelog
 
+## NitroBison 1.6.14
+
+- **Settings is simpler:** five sections (General, Cloud sync, AI, Import & export, About) in one sidebar instead of two navigation columns. Theme and the device preferences sit together under General with switches, Google Drive/OneDrive and the AI providers are picked inside their own page, and the long setup guides are folded away until you open them.
+- **One-click Windows updates:** Settings → About → Check for updates now offers **Update to X**, downloads the installer from the GitHub release, checks it against the release's SHA-256, and **Restart to update** installs it silently into the same folder and reopens NitroBison. It waits until your notes are saved. Install this version by hand once; later versions update from inside the app.
+
 ## NitroBison 1.6.13
 
 - The sidebar lists pages and folders by name in natural order (“2” before “10”) instead of the order they were created or imported.
