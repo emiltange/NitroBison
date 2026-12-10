@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The sidebar lists pages and folders by name in natural order (“2” before “10”) instead of the order they were created or imported.
+
 ## NitroBison 1.6.12
 
 - **Notes open in Write (the block editor) by default**, and it is no longer marked experimental. The modes are now named Write, Markdown, Read and Split.

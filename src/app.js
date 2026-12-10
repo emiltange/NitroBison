@@ -609,10 +609,12 @@ function renderTree() {
     setTree(filtered.length ? filtered.map(note => `<div class="search-result">${noteButton(note)}<small>${html(note.folder || 'Vault root')}</small></div>`).join('') : '<p class="sidebar-empty">No notes match your search.<br />Try another word or phrase.</p>');
     return;
   }
-  const folders = [...new Set([...workspace.snapshot.folders, ...active.map(note => note.folder).filter(Boolean)])].filter(folderVisible).sort();
+  // Natural order ("2" before "10"), ignoring case, so numbered pages and folders read in sequence.
+  const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
+  const folders = [...new Set([...workspace.snapshot.folders, ...active.map(note => note.folder).filter(Boolean)])].filter(folderVisible).sort(byName);
   const bookmarks = [...projectBookmarks()].filter(folder => folder === '' ? folderVisible('') : folders.includes(folder));
   const bookmarkSet = new Set(projectBookmarks());
-  const rootNotes = active.filter(note => !note.folder);
+  const rootNotes = active.filter(note => !note.folder).sort((a, b) => byName(a.title, b.title));
   const favoritesMarkup = bookmarks.length ? `<section class="sidebar-group" aria-label="Favorites"><span class="sidebar-group-label">Favorites</span>${bookmarks.map(folder => `<button class="tree-note" data-project="${html(folder)}">${icon('star')}<span>${html(folder || 'Unfiled pages')}</span></button>`).join('')}</section>` : '';
   const rootOpen = previous.has('') ? previous.get('') : rootNotes.length > 0;
   // A folder nests under its parent only when the parent is shown; otherwise it stays top-level with its full path.
@@ -620,7 +622,7 @@ function renderTree() {
   const parentOf = folder => { const parent = folder.slice(0, Math.max(0, folder.lastIndexOf('/'))); return parent && visibleFolders.has(parent) ? parent : null; };
   const subfolders = Map.groupBy(folders, folder => parentOf(folder));
   const folderMarkup = folder => {
-    const children = active.filter(note => note.folder === folder);
+    const children = active.filter(note => note.folder === folder).sort((a, b) => byName(a.title, b.title));
     const nested = subfolders.get(folder) || [];
     const parent = parentOf(folder);
     const label = parent ? folder.slice(parent.length + 1) : folder;
