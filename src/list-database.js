@@ -22,7 +22,7 @@ export function parseListDatabaseConfig(source) {
     if (!['updated', 'title', 'status', 'start'].includes(config.sort)) throw new Error('List sort must be updated, title, status, or start.');
     return { config, error: null };
   } catch (failure) {
-    return { config: { ...defaults }, error: failure instanceof SyntaxError ? 'Invalid JSON in list settings. Repair the fenced block in Write (Markdown) mode; your source is unchanged.' : failure.message };
+    return { config: { ...defaults }, error: failure instanceof SyntaxError ? 'Invalid JSON in list settings. Repair the fenced block in Markdown mode; your source is unchanged.' : failure.message };
   }
 }
 

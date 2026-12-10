@@ -188,7 +188,7 @@ export function mountModernWrite(container, options = {}) {
   const previewTimers = new Set();
   let building = false;
   const pane = element('div', 'modern-write-pane');
-  pane.setAttribute('aria-label', 'Modern write editor');
+  pane.setAttribute('aria-label', 'Block editor');
   const canvas = element('div', 'modern-write-canvas');
   const menu = element('div', 'modern-write-menu');
   menu.id = `modern-write-menu-${instance}`;

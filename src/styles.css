@@ -112,10 +112,16 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .breadcrumb .fb-icon { width: 14px; height: 14px; flex: 0 0 auto; }
 .breadcrumb-separator { opacity: .7; }
 .note-toolbar-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
-.view-switch { display: flex; gap: 1px; border: 1px solid var(--line); border-radius: 6px; padding: 3px; background: var(--surface-subtle); margin-right: 6px; }
-.view-switch button { display: inline-flex; align-items: center; gap: 4px; min-height: 25px; padding: 3px 9px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-3); font-size: .625rem; white-space: nowrap; }
-.view-switch button[aria-pressed="true"] { background: var(--card); border-color: var(--line); color: var(--ink); font-weight: 600; }
-.mode-badge { display: inline-block; padding: 1px 4px; border-radius: 3px; background: var(--orange-soft); color: var(--orange-text); font-size: .5625rem; font-weight: 750; letter-spacing: .02em; line-height: 1.1; text-transform: uppercase; }
+/* Writing-mode switcher: a compact pill track with a raised thumb on the active segment. */
+.view-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--surface-sunken); box-shadow: inset 0 0 0 1px var(--line-soft); margin-right: 6px; }
+/* One weight for every state, so the label width never jumps when a segment becomes active. */
+.view-switch button { display: inline-flex; align-items: center; height: 22px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-3); font-size: .625rem; font-weight: 600; letter-spacing: .01em; white-space: nowrap;
+  transition: color var(--dur-fast) ease, background-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, transform var(--dur-press) var(--ease-out); }
+.view-switch button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgb(23 24 21 / 10%), 0 0 0 1px var(--line-soft); }
+.view-switch button:active { transform: scale(var(--press-scale)); }
+.view-switch button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .view-switch button:not([aria-pressed="true"]):hover { color: var(--text-strong); } }
+@media (prefers-reduced-motion: reduce) { .view-switch button:active { transform: none; } }
 .note-toolbar [data-action="note-details"] { display: inline-grid; min-width: 44px; min-height: 44px; }
 .note-heading { padding: 14px 46px 25px; }
 .note-title { width: 100%; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: clamp(1.25rem, 1rem + 1vw, 1.7rem); font-weight: 700; line-height: 1.25; letter-spacing: -.04em; }
@@ -356,7 +362,7 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
   .breadcrumb { max-width: 100%; font-size: .625rem; }
   .note-toolbar-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 6px 4px; margin-left: 0; }
   .view-switch { max-width: 100%; overflow-x: auto; scrollbar-width: none; margin-right: auto; }
-  .view-switch button { min-height: 28px; padding-inline: 7px; }
+  .view-switch button { height: 28px; padding-inline: 11px; }
   .note-toolbar .fb-icon-btn { width: 30px; height: 30px; }
   .note-heading { padding: 14px 22px 24px; }
   .note-title { font-size: 1.4rem; }

@@ -1,5 +1,10 @@
 # Changelog
 
+## NitroBison 1.6.12
+
+- **Notes open in Write (the block editor) by default**, and it is no longer marked experimental. The modes are now named Write, Markdown, Read and Split.
+- The mode switcher is a smaller pill-shaped control.
+
 ## NitroBison 1.6.11
 
 - **Linked folders import what is already there:** when Markdown saving starts or the app opens, `.md` files in a linked folder that NitroBison does not own yet become pages, and the next save takes ownership of each unchanged file. Other existing files still stop a conflicting save.

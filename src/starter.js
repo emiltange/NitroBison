@@ -24,7 +24,7 @@ Local browser storage can be cleared or evicted. Use Settings → Data & files t
 
 ## Write, read and find
 
-Create a note, choose its folder, and switch between Write (Markdown), Modern write, Read and Split. Changes save locally as you work. Use search to find text across notes; Ctrl/⌘ + K opens the note browser and focuses search. The outline follows your Markdown headings.
+Create a note, choose its folder, and switch between Write, Markdown, Read and Split. Changes save locally as you work. Use search to find text across notes; Ctrl/⌘ + K opens the note browser and focuses search. The outline follows your Markdown headings.
 
 ## Organize projects
 
@@ -53,7 +53,7 @@ The [AI assistant guide](AI%20assistant.md) explains the round Ask AI action and
     title: 'Markdown examples',
     content: `# Markdown examples
 
-Switch this note between Write (Markdown), Read and Split to compare the source with its rendering. Try these examples in a new note, or edit this one.
+Switch this note between Markdown, Read and Split to compare the source with its rendering. Try these examples in a new note, or edit this one.
 
 ## Formatting and lists
 
@@ -79,7 +79,8 @@ Use **bold**, *emphasis*, ~~strikethrough~~ and \`inline code\`.
 
 | View | Useful for |
 | --- | --- |
-| Write (Markdown) | Editing Markdown source |
+| Write | Writing in blocks with slash commands |
+| Markdown | Editing Markdown source |
 | Read | Reading formatted content |
 | Split | Seeing both at once |
 
@@ -136,7 +137,7 @@ Review the complete generated revision before applying it. Apply replaces only t
 
 ## Generate at a command line
 
-In Write (Markdown) or Split, put the following on its own line:
+In Markdown or Split, put the following on its own line:
 
 \`\`\`markdown
 /AI Suggest three headings for a project retrospective

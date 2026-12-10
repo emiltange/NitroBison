@@ -33,7 +33,7 @@ function splitProperties(content) {
   if (typeof content !== 'string') throw new Error('Note properties require Markdown text.');
   if (!opening.test(content)) return { prefix: '', body: content, json: null };
   const match = /^```nitrobison-properties\r?\n([\s\S]*?)\r?\n```(?:\r?\n\r?\n|$)/.exec(content);
-  if (!match) throw new Error('Malformed note properties metadata. Repair the leading JSON fence in Write (Markdown) mode; your source is unchanged.');
+  if (!match) throw new Error('Malformed note properties metadata. Repair the leading JSON fence in Markdown mode; your source is unchanged.');
   if (match[1].length > 4096) throw new Error('Note properties metadata exceeds 4096 characters.');
   return { prefix: match[0], body: content.slice(match[0].length), json: match[1] };
 }
@@ -43,7 +43,7 @@ export function readProperties(content) {
   let properties = {};
   if (json !== null) {
     try { properties = JSON.parse(json); }
-    catch { throw new Error('Invalid JSON in note properties metadata. Repair it in Write (Markdown) mode; your source is unchanged.'); }
+    catch { throw new Error('Invalid JSON in note properties metadata. Repair it in Markdown mode; your source is unchanged.'); }
   }
   return { ...validate(properties), body, prefix };
 }
