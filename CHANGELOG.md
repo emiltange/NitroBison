@@ -1,5 +1,11 @@
 # Changelog
 
+## NitroBison 1.6.15
+
+- **Write shows formatting:** bold, italic, strikethrough, `code`, links and `<u>underline</u>` render in paragraphs, headings, list items, callouts and table cells. Click into a block to see and edit the Markdown markers again.
+- **Move blocks in Write:** drag the ⋮⋮ handle beside any block, tables included, to move it. With the handle focused, the up and down arrow keys move the block one step.
+- **Private pages can be hidden:** its new ⋯ menu has *Hide Private pages*, like any folder. Turn on **Show hidden folders** in Settings → General to find it and unhide it.
+
 ## NitroBison 1.6.14
 
 - **Settings is simpler:** five sections (General, Cloud sync, AI, Import & export, About) in one sidebar instead of two navigation columns. Theme and the device preferences sit together under General with switches, Google Drive/OneDrive and the AI providers are picked inside their own page, and the long setup guides are folded away until you open them.

@@ -162,6 +162,21 @@ function blockMarkdown(block) {
   return block.eol && block.eol !== '\n' ? markdown.replace(/\n/g, block.eol) : markdown;
 }
 
+// Moves blocks[from] to insertion index `to` (counted before removal). The gaps between blocks stay where
+// they were, and the moved block gets blank lines on both sides so it cannot merge into a neighbour.
+export function moveMarkdownBlock(blocks, from, to) {
+  if (from < 0 || from >= blocks.length || to < 0 || to > blocks.length || to === from || to === from + 1) return false;
+  const gaps = blocks.map(block => block.before);
+  const tail = blocks.at(-1).after;
+  const [block] = blocks.splice(from, 1);
+  blocks.splice(to > from ? to - 1 : to, 0, block);
+  blocks.forEach((item, index) => { item.before = gaps[index]; delete item.after; });
+  blocks.at(-1).after = tail;
+  const at = blocks.indexOf(block);
+  for (const index of [at, at + 1]) if (index > 0 && index < blocks.length && !/\n[ \t]*\n/.test(blocks[index].before ?? '\n\n')) blocks[index].before = '\n\n';
+  return true;
+}
+
 export function serializeMarkdownBlocks(blocks) {
   return blocks.map((block, index) => `${block.before ?? (index ? '\n\n' : '')}${blockMarkdown(block)}`).join('') + (blocks.at(-1)?.after || '');
 }
@@ -173,6 +188,7 @@ const GRAPH_TEMPLATES = {
   'Pie chart': 'pie title Time well spent\n  "Creating" : 60\n  "Learning" : 25\n  "Planning" : 15',
 };
 let rendererPromise;
+const INLINE_MARKUP = /[*_~`]|\[\[|\]\(|<\/?u>/i;
 let instanceSequence = 0;
 
 export function mountModernWrite(container, options = {}) {
@@ -394,6 +410,33 @@ export function mountModernWrite(container, options = {}) {
     }
   }
 
+  // Inputs cannot show bold or italics: a rendered copy sits over the field until it gets focus.
+  function formattedField(input, className) {
+    const field = element('div', 'modern-write-field');
+    const shown = element('div', `modern-write-formatted ${className}`);
+    shown.setAttribute('aria-hidden', 'true');
+    field.append(input, shown);
+    const paint = () => {
+      const text = input.value;
+      const marked = INLINE_MARKUP.test(text);
+      field.classList.toggle('has-formatting', marked);
+      if (!marked) { shown.replaceChildren(); return; }
+      rendererPromise ||= import('./markdown.js');
+      rendererPromise.then(({ markdownHtml }) => {
+        if (!destroyed && input.value === text) shown.innerHTML = markdownHtml(text, settings.notes, settings.fromNote, true, true);
+      }).catch(() => field.classList.remove('has-formatting'));
+    };
+    input.addEventListener('blur', paint);
+    paint();
+    return field;
+  }
+
+  function moveBlock(block, index) {
+    if (!moveMarkdownBlock(blocks, blocks.indexOf(block), index)) return;
+    render(); emit();
+    views.get(block)?.node.querySelector('.modern-write-handle')?.focus();
+  }
+
   function textEditor(block, content) {
     if (block.type === 'todo') {
       const checkbox = element('input', 'modern-write-checkbox');
@@ -437,7 +480,7 @@ export function mountModernWrite(container, options = {}) {
       emit();
     });
     input.addEventListener('keydown', event => blockKeydown(event, block, input));
-    content.append(input);
+    content.append(block.type === 'link' ? input : formattedField(input, 'modern-write-text'));
     if (block.type === 'link') {
       const picker = element('select', 'modern-write-page-picker');
       picker.setAttribute('aria-label', 'Choose a workspace page');
@@ -506,7 +549,7 @@ export function mountModernWrite(container, options = {}) {
           if (event.key === 'Enter') { event.preventDefault(); if (rowIndex === rows.length - 1) { rows.push(Array(rows[0].length).fill('')); renderBlock(block); emit(); } focusCell(rowIndex + 1, column); }
           if (event.key === 'Tab' && !event.shiftKey && rowIndex === rows.length - 1 && column === row.length - 1) { event.preventDefault(); rows.push(Array(rows[0].length).fill('')); renderBlock(block); emit(); focusCell(rowIndex + 1, 0); }
         });
-        cell.append(input); tr.append(cell);
+        cell.append(formattedField(input, 'modern-write-cell')); tr.append(cell);
       });
       const action = element(rowIndex ? 'td' : 'th', 'modern-write-row-action');
       if (rowIndex && !settings.readOnly) {
@@ -641,7 +684,27 @@ export function mountModernWrite(container, options = {}) {
       gutter.setAttribute('aria-label', 'Insert a block'); gutter.title = 'Insert a block'; gutter.disabled = !!settings.readOnly;
       gutter.addEventListener('keydown', event => { if (event.key === 'Escape') closeMenu(); });
       const content = element('div', 'modern-write-block-content');
-      node.append(gutter, content); canvas.append(node); views.set(block, { node, content });
+      node.append(gutter, content);
+      if (!settings.readOnly) {
+        const handle = button('⋮⋮', () => {}, 'modern-write-handle');
+        handle.draggable = true;
+        handle.setAttribute('aria-label', 'Move block: drag, or use the arrow keys');
+        handle.title = 'Drag to move';
+        handle.addEventListener('dragstart', event => {
+          dragged = block;
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('application/x-nitrobison-block', '');
+          event.dataTransfer.setDragImage(node, 12, 12);
+          node.classList.add('is-dragging');
+        });
+        handle.addEventListener('dragend', () => { dragged = null; node.classList.remove('is-dragging'); clearDrop(); });
+        handle.addEventListener('keydown', event => {
+          const index = blocks.indexOf(block);
+          if (event.key === 'ArrowUp') { event.preventDefault(); moveBlock(block, index - 1); }
+          if (event.key === 'ArrowDown') { event.preventDefault(); moveBlock(block, index + 2); }
+        });
+        node.prepend(handle);
+      } canvas.append(node); views.set(block, { node, content });
       renderBlock(block);
     }
     if (!settings.readOnly) canvas.append(button('+ Add a block', () => { const block = newBlockAfter(blocks.at(-1)); openMenu(block, views.get(block).content.querySelector('textarea')); }, 'modern-write-add'));
@@ -652,6 +715,39 @@ export function mountModernWrite(container, options = {}) {
     const heights = inputs.map(input => input.scrollHeight);
     inputs.forEach((input, index) => { input.style.height = `${Math.max(heights[index], 24)}px`; });
   }
+
+  let dragged = null;
+  let dropTarget = null;
+  function clearDrop() { dropTarget?.node.classList.remove('drop-before', 'drop-after'); dropTarget = null; }
+  // Index the dragged block would be inserted at, from the block under the pointer.
+  function dropIndex(event) {
+    const node = event.target.closest?.('.modern-write-block');
+    const block = node && blocks.find(item => views.get(item)?.node === node);
+    if (!block) return null;
+    const box = node.getBoundingClientRect();
+    const after = event.clientY > box.top + box.height / 2;
+    return { node, after, index: blocks.indexOf(block) + (after ? 1 : 0) };
+  }
+  canvas.addEventListener('dragover', event => {
+    if (!dragged) return;
+    const target = dropIndex(event);
+    if (!target) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (dropTarget?.node !== target.node || dropTarget.after !== target.after) {
+      clearDrop();
+      dropTarget = target;
+      target.node.classList.add(target.after ? 'drop-after' : 'drop-before');
+    }
+  });
+  canvas.addEventListener('drop', event => {
+    if (!dragged) return;
+    event.preventDefault();
+    const target = dropIndex(event);
+    const block = dragged;
+    dragged = null; clearDrop();
+    if (target) moveBlock(block, target.index);
+  });
 
   function outsidePointer(event) { if (!menu.hidden && !menu.contains(event.target) && event.target !== menuState?.anchor) closeMenu(); }
   function viewportChange() { if (menuState) placeMenu(); }

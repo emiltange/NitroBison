@@ -146,8 +146,45 @@
 .modern-write-source-layout > .modern-write-preview { margin-top: 9px; }
 .modern-write-pane.is-read-only .modern-write-gutter, .modern-write-pane.is-read-only .modern-write-column-actions { display: none; }
 
+.modern-write-field { position: relative; flex: 1 1 auto; min-width: 0; }
+.modern-write-field > .modern-write-formatted { display: none; }
+.modern-write-field.has-formatting:not(:focus-within) > .modern-write-formatted { display: block; position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--ink); }
+.modern-write-field.has-formatting:not(:focus-within) > :is(textarea, input) { color: transparent; }
+.modern-write-formatted.modern-write-text { white-space: pre-wrap; overflow-wrap: break-word; }
+.modern-write-formatted.modern-write-cell { white-space: nowrap; text-overflow: ellipsis; }
+.modern-write-formatted :is(code) { padding: 0 3px; border-radius: 4px; background: var(--surface-sunken); font-size: .92em; }
+.modern-write-formatted :is(a, .missing-link) { color: var(--orange-text, var(--orange)); text-decoration: underline; text-underline-offset: 2px; }
+.modern-write-block-content:has(.modern-write-checkbox:checked) .modern-write-formatted { color: var(--text-3); }
+
+.modern-write-handle {
+  position: absolute;
+  top: 2px;
+  left: -58px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-3);
+  font-size: .7rem;
+  letter-spacing: -2px;
+  cursor: grab;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.modern-write-block:focus-within .modern-write-handle, .modern-write-handle:focus-visible { opacity: 1; }
+.modern-write-handle:hover { background: var(--surface-sunken); color: var(--ink); }
+.modern-write-handle:active { cursor: grabbing; }
+.modern-write-block.is-dragging { opacity: .45; }
+.modern-write-block:is(.drop-before, .drop-after)::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; border-radius: 2px; background: var(--orange); pointer-events: none; }
+.modern-write-block.drop-before::after { top: -2px; }
+.modern-write-block.drop-after::after { bottom: -2px; }
+
 @media (hover: hover) and (pointer: fine) {
-  .modern-write-block:hover .modern-write-gutter { opacity: 1; }
+  .modern-write-block:hover :is(.modern-write-gutter, .modern-write-handle) { opacity: 1; }
 }
 @media (max-width: 720px) {
   .note-view[data-mode="modern"] > .note-heading { padding: 24px 16px 12px 34px; }
@@ -157,6 +194,7 @@
 }
 @media (pointer: coarse) {
   .modern-write-gutter { opacity: 1; min-height: 36px; }
+  .modern-write-handle { display: none; }
   .modern-write-pane :is(.modern-write-text, .modern-write-cell, .modern-write-source, .modern-write-language, .modern-write-page-picker, .modern-write-template select) { font-size: max(16px, 1em); }
   .modern-write-pane .modern-write-action { min-height: 36px; }
 }

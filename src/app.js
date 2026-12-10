@@ -447,7 +447,7 @@ function buildShell() {
   document.addEventListener('click', handleClick);
   document.addEventListener('contextmenu', event => {
     const summary = event.target.closest('.tree-folder > summary');
-    if (!summary || !summary.parentElement.dataset.folder) return;
+    if (!summary || summary.parentElement.dataset.folder === undefined) return;
     event.preventDefault();
     showFolderMenu(summary.parentElement.dataset.folder, summary, event.clientX, event.clientY);
   });
@@ -629,7 +629,7 @@ function renderTree() {
     const open = previous.has(folder) ? previous.get(folder) : false;
     return `<details class="tree-folder" data-folder="${html(folder)}" ${open ? 'open' : ''}><summary data-drop-folder="${html(folder)}" title="${html(folder)}"><button class="folder-toggle" data-action="folder-toggle" aria-label="${open ? 'Collapse' : 'Expand'} ${html(folder)} pages" aria-expanded="${open}"><span class="folder-chevron" aria-hidden="true">›</span></button><button class="folder-open" data-project="${html(folder)}" ${view === 'folder' && folderFilter === folder ? 'aria-current="page"' : ''}>${icon('folder')}<span>${html(label)}</span></button><small>${children.length}</small><button class="fb-icon-btn folder-favorite" data-bookmark="${html(folder)}" aria-pressed="${bookmarkSet.has(folder)}" aria-label="${bookmarkSet.has(folder) ? 'Unfavorite' : 'Favorite'} ${html(folder)}">${icon('star')}</button>${button('folder-menu', `Folder actions for ${html(folder)}`, 'menu', `data-folder="${html(folder)}" aria-haspopup="menu"`)}</summary><div class="folder-notes">${nested.map(folderMarkup).join('')}${children.map(noteButton).join('') || (nested.length ? '' : '<p class="folder-empty">A little room to grow.</p>')}</div></details>`;
   };
-  setTree(`${favoritesMarkup}${folderVisible('') ? `<details class="tree-folder unfiled-pages" data-folder="" ${rootOpen ? 'open' : ''} aria-label="Private pages"><summary data-drop-folder=""><button class="folder-toggle" data-action="folder-toggle" aria-label="${rootOpen ? 'Collapse' : 'Expand'} Private pages" aria-expanded="${rootOpen}"><span class="folder-chevron" aria-hidden="true">›</span></button><button class="folder-open unfiled-heading" data-project="" ${view === 'folder' && folderFilter === '' ? 'aria-current="page"' : ''}>${icon('notes')}<span>Private pages</span></button><small>${rootNotes.length}</small><button class="fb-icon-btn folder-favorite" data-bookmark="" aria-pressed="${bookmarkSet.has('')}" aria-label="${bookmarkSet.has('') ? 'Unfavorite' : 'Favorite'} Private pages">${icon('star')}</button></summary><div class="folder-notes">${rootNotes.map(noteButton).join('') || '<p class="folder-empty">Pages without a folder appear here.</p>'}</div></details>` : ''}${(subfolders.get(null) || []).map(folderMarkup).join('')}${!active.length && !folders.length ? '<p class="sidebar-empty">Your next idea starts with a new note.</p>' : ''}`);
+  setTree(`${favoritesMarkup}${folderVisible('') ? `<details class="tree-folder unfiled-pages" data-folder="" ${rootOpen ? 'open' : ''} aria-label="Private pages"><summary data-drop-folder=""><button class="folder-toggle" data-action="folder-toggle" aria-label="${rootOpen ? 'Collapse' : 'Expand'} Private pages" aria-expanded="${rootOpen}"><span class="folder-chevron" aria-hidden="true">›</span></button><button class="folder-open unfiled-heading" data-project="" ${view === 'folder' && folderFilter === '' ? 'aria-current="page"' : ''}>${icon('notes')}<span>Private pages</span></button><small>${rootNotes.length}</small><button class="fb-icon-btn folder-favorite" data-bookmark="" aria-pressed="${bookmarkSet.has('')}" aria-label="${bookmarkSet.has('') ? 'Unfavorite' : 'Favorite'} Private pages">${icon('star')}</button>${button('folder-menu', 'Folder actions for Private pages', 'menu', 'data-folder="" aria-haspopup="menu"')}</summary><div class="folder-notes">${rootNotes.map(noteButton).join('') || '<p class="folder-empty">Pages without a folder appear here.</p>'}</div></details>` : ''}${(subfolders.get(null) || []).map(folderMarkup).join('')}${!active.length && !folders.length ? '<p class="sidebar-empty">Your next idea starts with a new note.</p>' : ''}`);
   selectCreationFolder(creationFolder);
 }
 
@@ -642,7 +642,14 @@ function selectCreationFolder(folder) {
 function showFolderMenu(folder, trigger, x, y) {
   selectCreationFolder(folder);
   const menu = $('#folder-menu');
-  menu.innerHTML = `<span class="fb-eyebrow">${html(folder)}</span><button role="menuitem" data-action="folder-new-note" data-folder="${html(folder)}" ${readonly() ? 'disabled' : ''}>${icon('notes')}New note</button><button role="menuitem" data-action="folder-new-folder" data-folder="${html(folder)}" ${readonly() ? 'disabled' : ''}>${icon('folder-plus')}New folder</button><button role="menuitem" data-bookmark="${html(folder)}">${icon('star')}${projectBookmarks().includes(folder) ? 'Unfavorite folder' : 'Favorite folder'}</button><button role="menuitem" data-action="folder-graph" data-folder="${html(folder)}">${icon('graph')}View linked graph</button>${nativeDesktop ? `<button role="menuitem" data-action="folder-path" data-folder="${html(folder)}">${icon('folder')}Show folder path</button>` : ''}<button role="menuitem" data-action="folder-hide" data-folder="${html(folder)}">${icon('hide')}${workspace.folderPreferences[folder]?.hidden ? 'Unhide folder' : 'Hide folder'}</button><button role="menuitem" class="folder-manage" data-action="manage-folder" data-folder="${html(folder)}" ${readonly() ? 'disabled' : ''}>${icon('settings')}Manage folder</button>`;
+  const hideItem = `<button role="menuitem" data-action="folder-hide" data-folder="${html(folder)}">${icon('hide')}${workspace.folderPreferences[folder]?.hidden ? 'Unhide' : 'Hide'} ${folder ? 'folder' : 'Private pages'}</button>`;
+  // Private pages is not a real folder: it cannot be renamed, moved or linked to a directory.
+  if (!folder) {
+    menu.innerHTML = `<span class="fb-eyebrow">Private pages</span><button role="menuitem" data-action="folder-new-note" data-folder="" ${readonly() ? 'disabled' : ''}>${icon('notes')}New note</button><button role="menuitem" data-bookmark="">${icon('star')}${projectBookmarks().includes('') ? 'Unfavorite' : 'Favorite'}</button><button role="menuitem" data-action="folder-graph" data-folder="">${icon('graph')}View linked graph</button>${hideItem}`;
+    showPopoverMenu(menu, trigger, x, y);
+    return;
+  }
+  menu.innerHTML = `<span class="fb-eyebrow">${html(folder)}</span><button role="menuitem" data-action="folder-new-note" data-folder="${html(folder)}" ${readonly() ? 'disabled' : ''}>${icon('notes')}New note</button><button role="menuitem" data-action="folder-new-folder" data-folder="${html(folder)}" ${readonly() ? 'disabled' : ''}>${icon('folder-plus')}New folder</button><button role="menuitem" data-bookmark="${html(folder)}">${icon('star')}${projectBookmarks().includes(folder) ? 'Unfavorite folder' : 'Favorite folder'}</button><button role="menuitem" data-action="folder-graph" data-folder="${html(folder)}">${icon('graph')}View linked graph</button>${nativeDesktop ? `<button role="menuitem" data-action="folder-path" data-folder="${html(folder)}">${icon('folder')}Show folder path</button>` : ''}${hideItem}<button role="menuitem" class="folder-manage" data-action="manage-folder" data-folder="${html(folder)}" ${readonly() ? 'disabled' : ''}>${icon('settings')}Manage folder</button>`;
   showPopoverMenu(menu, trigger, x, y);
 }
 
@@ -2095,7 +2102,8 @@ async function handleClick(event) {
     if (hidden && currentNote() && projectContains(currentNote(), folder)) selected = null;
     if (hidden && folderFilter !== null && projectContains({ folder: folderFilter }, folder)) { folderFilter = null; creationFolder = null; selected = null; view = 'note'; }
     renderChrome(); syncRoute();
-    notice(hidden ? 'Folder hidden on this device. Enable Show hidden folders in Settings to find it again.' : 'Folder no longer hidden.');
+    const name = folder ? 'Folder' : 'Private pages';
+    notice(hidden ? `${name} hidden on this device. Turn on Show hidden folders in Settings → General to find it again.` : `${name} no longer hidden.`);
   });
   else if (action === 'folder-graph') openGraphFolder(control.dataset.folder);
   else if (action === 'ai') await run(aiDialog);

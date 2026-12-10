@@ -8,7 +8,7 @@ let diagramSequence = 0;
 let mermaidModule;
 let diagramQueue = Promise.resolve();
 
-export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = false) {
+export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = false, inline = false) {
   const headingCounts = new Map();
   // One lookup table per render, built only if the content has links.
   let index;
@@ -18,7 +18,8 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
     gfm: true,
     breaks: false,
     renderer: {
-      html({ text }) { return escapeHtml(text); },
+      // Markdown has no underline, so <u> is the one HTML tag kept.
+      html({ text }) { return /^<\/?u>$/i.test(text.trim()) ? text.trim().toLowerCase() : escapeHtml(text); },
       heading({ tokens, depth, text }) {
         const plain = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_~`]/g, '');
         // Prefixed so a heading such as "Outline" or "Modal" cannot take over an app element with that id.
@@ -56,7 +57,8 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
       },
     }],
   });
-  return DOMPurify.sanitize(markdown.parse(bodyOnly ? String(content) : propertiesBody(String(content))), {
+  const source = bodyOnly ? String(content) : propertiesBody(String(content));
+  return DOMPurify.sanitize(inline ? markdown.parseInline(source) : markdown.parse(source), {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['style', 'iframe', 'object', 'form', 'video', 'audio', 'source', 'img'],
     FORBID_ATTR: ['style', 'src', 'srcset'],

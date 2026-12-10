@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SLASH_COMMANDS, filterSlashCommands, parseMarkdownBlocks, serializeMarkdownBlocks,
-  parsePipeTable, serializePipeTable, computeSheetTotals,
+  parsePipeTable, serializePipeTable, computeSheetTotals, moveMarkdownBlock,
 } from '../src/modern-write.js';
 
 // These fixtures catch lossy block boundaries, fence handling and table escaping.
@@ -140,4 +140,13 @@ test('sheet-shaped tables remain clean GFM and retain editable rows', () => {
   assert.equal(block.type, 'sheet');
   block.rows[1][1] = '4';
   assert.equal(serializeMarkdownBlocks([block]), '| Item | Value | Formula / Notes |\n| --- | --- | --- |\n| A | 4 |  |\n| B | 2 |  |\n| C | 3 |  |');
+});
+
+test('moving a block keeps the gaps in place and blank lines around the moved block', () => {
+  const blocks = parseMarkdownBlocks('Intro\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- one\n- two\n');
+  assert.equal(moveMarkdownBlock(blocks, 1, 0), true);
+  assert.equal(serializeMarkdownBlocks(blocks), '| A | B |\n| --- | --- |\n| 1 | 2 |\n\nIntro\n\n- one\n- two\n');
+  assert.equal(moveMarkdownBlock(blocks, 1, 3), true);
+  assert.equal(serializeMarkdownBlocks(blocks), '| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- one\n\nIntro\n\n- two\n');
+  assert.equal(moveMarkdownBlock(blocks, 0, 1), false);
 });
