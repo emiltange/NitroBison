@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## NitroBison 1.6.13
 
 - The sidebar lists pages and folders by name in natural order (“2” before “10”) instead of the order they were created or imported.
 
