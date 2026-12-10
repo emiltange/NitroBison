@@ -446,12 +446,16 @@ async function unownedFiles(plan, binding, destination) {
   // Two bindings sharing one directory must not both offer the same file.
   plan.offered ||= new Set();
   const found = [];
+  // Bound the work one scan can do: entries visited and bytes read, not only files offered.
+  let visited = 0;
+  let bytes = 0;
   const walk = async (relative, depth) => {
     let entries;
     try { entries = await fs.readdir(path.join(plan.access.root, relative), { withFileTypes: true }); }
     catch { return; }
     for (const entry of entries) {
-      if (found.length >= 2000 || entry.name.startsWith('.')) continue;
+      if (++visited > 20000 || found.length >= 2000 || bytes > 50000000) return;
+      if (entry.name.startsWith('.')) continue;
       const child = relative ? `${relative}/${entry.name}` : entry.name;
       if (entry.isDirectory() && depth < 10) await walk(child, depth + 1);
       if (!entry.isFile() || !entry.name.endsWith('.md') || owned.has(rootKey(child)) || plan.offered.has(rootKey(child))) continue;
@@ -459,6 +463,7 @@ async function unownedFiles(plan, binding, destination) {
       if (destination(folder) !== binding) continue; // Belongs to a deeper binding.
       try {
         const file = await readFile(plan.access, child);
+        bytes += file.content.length;
         const content = file.content.toString('utf8');
         // Skip files whose bytes would not survive the round trip (invalid UTF-8): they could never be adopted.
         if (!Buffer.from(content, 'utf8').equals(file.content)) continue;

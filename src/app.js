@@ -181,6 +181,7 @@ async function syncDeviceFolders() {
     deviceFoldersRequested = false;
     const bindings = Object.entries(workspace.folderPreferences).filter(([, preference]) => preference.directorySync).map(([folder, preference]) => ({ folder, directory: preference.directory }));
     renderChrome();
+    const scannedFor = workspace.id;
     const found = [];
     try {
       const results = bindings.length ? await nativeDesktop.syncLinkedFolders(workspace.snapshot, bindings) : [];
@@ -195,20 +196,20 @@ async function syncDeviceFolders() {
       deviceFolderError = error.message;
       report(error, syncDeviceFolders);
     }
-    if (found.length) await run(() => importLinkedFiles(found));
+    if (found.length) await run(() => importLinkedFiles(found, scannedFor));
   } while (deviceFoldersRequested);
   deviceFoldersWriting = false;
   renderChrome();
 }
 
 // Markdown files already in a linked folder become notes; the next folder save adopts the unchanged files.
-async function importLinkedFiles(found) {
-  if (readonly()) return;
+async function importLinkedFiles(found, workspaceId) {
+  if (readonly() || workspace.id !== workspaceId) return;
   const existing = notes();
   const fresh = found.filter(file => !existing.some(note => note.folder === file.folder && note.title.toLocaleLowerCase() === file.title.toLocaleLowerCase()));
   if (!fresh.length) return;
-  const count = await workspace.importNotes(fresh, []);
-  notice(`${count} Markdown file${count === 1 ? '' : 's'} imported from linked folders.`);
+  const count = await workspace.importNotes(fresh, [], workspaceId);
+  if (count) notice(`${count} Markdown file${count === 1 ? '' : 's'} imported from linked folders.`);
 }
 
 function directoryServiceOptions(service = '') {

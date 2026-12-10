@@ -617,3 +617,15 @@ test('workspaces isolate notes and folder preferences and persist active selecti
   ]);
   assert.equal(allSnapshots[1].snapshot.notes[0].title, 'Architecture');
 });
+
+test('imports scanned for one workspace are dropped after switching to another', async t => {
+  localWorkspace(t);
+  const workspace = await openWorkspace();
+  const created = await workspace.createWorkspace('Client Alpha');
+  const imported = { title: 'Scanned', folder: '', content: 'from disk' };
+  const pending = workspace.importNotes([imported], [], 'personal');
+  assert.equal(await pending, 0);
+  assert.equal(workspace.id, created.id);
+  assert.deepEqual(workspace.snapshot.notes, []);
+  assert.equal(await workspace.importNotes([imported], [], created.id), 1);
+});

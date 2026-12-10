@@ -218,8 +218,10 @@ export async function openWorkspace(requestedId) {
         return next;
       }, true);
     },
-    importNotes(notes, folders = []) {
+    importNotes(notes, folders = [], expectedId = key) {
       return mutate(snapshot => {
+        // Files scanned for one workspace must not land in another opened meanwhile.
+        if (key !== expectedId) return 0;
         for (const note of notes) {
           let title = note.title;
           let number = 1;
