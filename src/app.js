@@ -1081,9 +1081,11 @@ function updateDraft(change, soon = false) {
   drafts.set(note.id, draft);
   if (folderFilter !== null && !projectContains(draft, folderFilter)) folderFilter = null;
   if (!soon) return persist(draft);
-  if (!draftSaves.has(note.id)) { pending++; renderChrome(); }
+  const first = !draftSaves.has(note.id);
   clearTimeout(draftSaves.get(note.id));
   draftSaves.set(note.id, setTimeout(flushDrafts, 300));
+  // Rendered after the save is scheduled, so a rendering error cannot leave the edit unsaved.
+  if (first) { pending++; renderChrome(); }
 }
 function createNote(folder = creationFolder ?? '') {
   if (readonly()) return;
