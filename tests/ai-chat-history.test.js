@@ -189,3 +189,11 @@ test('Ask AI support widget persists expanded reading view preference in storage
     globalThis.document = prevDoc;
   }
 });
+
+test('a reply for a thread that no longer exists is dropped instead of starting a new chat', () => {
+  const store = createChatHistoryStore({ storage: { getItem: () => null, setItem: () => {} }, workspaceId: 'work' });
+  const asked = store.appendTurn('pill', null, { role: 'user', content: 'Question about Work notes' });
+  store.setWorkspace('personal');
+  assert.equal(store.appendTurn('pill', asked.id, { role: 'assistant', content: 'Answer about Work notes' }), null);
+  assert.deepEqual(store.listThreads('pill'), []);
+});

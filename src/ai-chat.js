@@ -169,7 +169,7 @@ export function createAIChatController({
     const pageTurns = activePageThread ? activePageThread.messages : [];
     const hasTurns = pageTurns.length > 0 || pageBusy || pageError;
 
-    host.innerHTML = `
+    const markup = `
       <div class="ai-chat-shell ${hasTurns ? 'has-conversation' : 'is-landing'} ${pageHistoryOpen ? 'has-history-open' : 'is-history-collapsed'}">
         <header class="ai-chat-topbar">
           <div class="ai-chat-topbar-left">
@@ -320,6 +320,11 @@ export function createAIChatController({
         </div>
       </div>
     `;
+    // The app re-renders for unrelated changes; rebuilding then would wipe a half-typed prompt and its focus.
+    const shown = `${activePageChannel}\n${activePageThread?.id}\n${pageTurns.length}\n${markup}`;
+    if (host.shownState === shown) return;
+    host.shownState = shown;
+    host.innerHTML = markup;
 
     host.querySelectorAll('[data-ai-turn-index]').forEach(node => {
       const turn = pageTurns[Number(node.dataset.aiTurnIndex)];
@@ -524,7 +529,7 @@ export function createAIChatController({
     }
 
     const contextCaption = supportExpanded ? `${contextBadge} · Reading view` : contextBadge;
-    panel.innerHTML = `
+    const markupFor = draft => `
       <div class="ai-support-resize-grip" data-support-resize title="Drag corner to resize"></div>
       <header class="ai-support-header">
         <div class="ai-support-title">
@@ -598,7 +603,7 @@ export function createAIChatController({
       <form class="ai-support-form" id="ai-support-form">
         <div class="ai-support-input-wrap">
           <label class="sr-only" for="ai-support-input">Ask a question about this page or workspace</label>
-          <textarea id="ai-support-input" rows="1" maxlength="16000" placeholder="Ask about ${html(contextBadge)}…" ${supportBusy ? 'disabled' : ''}>${html(draftText)}</textarea>
+          <textarea id="ai-support-input" rows="1" maxlength="16000" placeholder="Ask about ${html(contextBadge)}…" ${supportBusy ? 'disabled' : ''}>${html(draft)}</textarea>
           ${supportExpanded ? `<small class="ai-support-hint">Enter to send · Shift+Enter for newline</small>` : ''}
         </div>
         ${supportBusy
@@ -606,6 +611,11 @@ export function createAIChatController({
           : `<button type="submit" class="ai-send-btn" aria-label="Send question">↑</button>`}
       </form>
     `;
+    // Rebuilding re-parses every reply, snaps the log to the bottom and drops focus, so skip it when nothing shown has changed.
+    const shown = `${activePillThread?.id}\n${supportTurns.length}\n${markupFor('')}`;
+    if (panel.shownState === shown) return;
+    panel.shownState = shown;
+    panel.innerHTML = markupFor(draftText);
 
     supportRoot.querySelectorAll('[data-support-turn]').forEach(node => {
       const turn = supportTurns[Number(node.dataset.supportTurn)];

@@ -151,6 +151,8 @@ export function createChatHistoryStore({
       const bucket = state[channel];
       const targetId = threadId || bucket.activeId;
       let thread = targetId ? bucket.threads.find(item => item.id === targetId) : null;
+      // A reply for a thread that is gone (deleted, or its workspace was switched away) must not start a new chat here.
+      if (threadId && !thread) return null;
       if (!thread) {
         thread = {
           id: globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
