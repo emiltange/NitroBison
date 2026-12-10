@@ -79,6 +79,7 @@ let folderFilter = null;
 let creationFolder = null;
 let graphMode = 'notes';
 let disposeGraph;
+let graphMounted = null;
 let cloudConnection = null;
 let lastRetry = null;
 let previewTimer;
@@ -774,8 +775,6 @@ function openGraphFolder(folder) {
 }
 
 function renderNote() {
-  disposeGraph?.();
-  disposeGraph = null;
   const note = currentNote();
   $('#note-view').hidden = view !== 'note' || !note;
   $('#empty-view').hidden = view !== 'note' || Boolean(note);
@@ -783,10 +782,17 @@ function renderNote() {
   $('#context-panel').classList.toggle('has-no-note', view !== 'note' || !note);
   const detailsOpen = view === 'note' && Boolean(note) && (matchMedia('(min-width: 1161px)').matches ? !$('.workspace-shell').classList.contains('context-closed') : $('.workspace-shell').classList.contains('context-open'));
   document.querySelectorAll('[data-action="note-details"]').forEach(control => control.setAttribute('aria-expanded', String(detailsOpen)));
-  if (view === 'graph') {
+  // Remounting resets the graph's filters, layout and focus, so only do it when what it shows has changed.
+  const graphInputs = view === 'graph' ? [workspace.snapshot, workspace.folderPreferences, folderFilter, graphMode, storageGet('nitrobison-show-hidden-folders', 'false'), JSON.stringify(deviceFolderLinks())] : null;
+  if (!graphInputs || drafts.size || graphInputs.some((input, index) => input !== graphMounted?.[index])) {
+    disposeGraph?.();
+    disposeGraph = null;
+    graphMounted = graphInputs;
+  }
+  if (view === 'graph' && !disposeGraph) {
     const graphHost = document.createElement('div');
     $('#graph-view').replaceChildren(graphHost);
-    disposeGraph = mountGraph(graphHost, visibleNotes(), openNote, { folder: folderFilter, folders: workspace.snapshot.folders.filter(folderVisible), mode: graphMode, navigation: $('#graph-navigation'), linkedFolders: deviceFolderLinks(), onFolder: openGraphFolder, onOpenFolder: openProject, onMode: value => { graphMode = value; } });
+    disposeGraph = mountGraph(graphHost, visibleNotes(), openNote, { folder: folderFilter, folders: workspace.snapshot.folders.filter(folderVisible), mode: graphMode, navigation: $('#graph-navigation'), linkedFolders: deviceFolderLinks(), onFolder: openGraphFolder, onOpenFolder: openProject, onMode: value => { graphMode = value; if (graphMounted) graphMounted[3] = value; } });
   }
   if (view !== 'note' || !note) {
     if (modernWrite) { modernWrite.destroy(); modernWrite = null; }
@@ -1041,7 +1047,8 @@ function folderPathDialog(folder) {
 
 async function persist(note) {
   pending++;
-  renderChrome();
+  // A rendering error must never stop the save or leave the app stuck on "Saving…".
+  try { renderChrome(); } catch (error) { console.error(error); }
   try {
     await workspace.saveNote(note);
     failedDrafts.delete(note.id);
