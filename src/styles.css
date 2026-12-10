@@ -126,7 +126,7 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .note-content { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 0 auto; min-height: 300px; }
 .note-content[data-mode="preview"] :is(.editor-pane, .modern-editor-host),
 .note-content[data-mode="edit"] :is(.markdown-body, .modern-editor-host),
-.note-content[data-mode="modern"] :is(.editor-pane, .markdown-body),
+.note-content[data-mode="modern"] > :is(.editor-pane, .markdown-body), /* direct children only: the modern editor has its own previews inside */
 .note-content[data-mode="split"] .modern-editor-host { display: none; }
 .note-content[data-mode="split"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .modern-editor-host { min-width: 0; min-height: 360px; }

@@ -72,7 +72,7 @@ function isEscaped(text, index) {
 }
 
 function* linkTokens(text) {
-  const expression = /\[\[([^\]\n]+)\]\]|(!?)\[(?:\\.|[^\]\\\n])*\]\((?:<((?:\\.|[^<>\n])*)>|((?:\\.|[^\s)\\])+))(?:\s+"[^"]*")?\)/g;
+  const expression = /\[\[([^\]\n]+)\]\]|(!?)\[(?:\\.|[^\]\\\n])*\]\((?:<((?:\\.|[^<>\\\n])*)>|((?:\\.|[^\s)\\])+))(?:\s+"[^"]*")?\)/g;
   for (const match of text.matchAll(expression)) {
     if (isEscaped(text, match.index)) continue;
     const wiki = Boolean(match[1]);

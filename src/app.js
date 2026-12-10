@@ -1969,7 +1969,7 @@ async function handleClick(event) {
   const headingControl = event.target.closest('[data-heading]');
   if (headingControl) {
     if (mode === 'edit' || mode === 'modern') { mode = 'preview'; renderNote(); }
-    requestAnimationFrame(() => { const heading = document.getElementById(headingControl.dataset.heading); heading?.scrollIntoView({ block: 'start' }); heading?.setAttribute('tabindex', '-1'); heading?.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => { const heading = document.getElementById(`h-${headingControl.dataset.heading}`); heading?.scrollIntoView({ block: 'start' }); heading?.setAttribute('tabindex', '-1'); heading?.focus({ preventScroll: true }); });
     return;
   }
   const folderSummary = event.target.closest('.tree-folder > summary');

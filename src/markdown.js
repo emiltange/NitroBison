@@ -1,6 +1,6 @@
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { escapeHtml, headingSlug, resolveNoteLink, safeResource } from './markdown-model.js';
+import { escapeHtml, headingSlug, noteLinkIndex, resolveNoteLink, safeResource } from './markdown-model.js';
 import { propertiesBody } from './collections.js';
 import { hydrateListDatabases } from './list-database.js';
 
@@ -10,6 +10,9 @@ let diagramQueue = Promise.resolve();
 
 export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = false) {
   const headingCounts = new Map();
+  // One lookup table per render, built only if the content has links.
+  let index;
+  const linkIndex = () => index ||= noteLinkIndex(notes);
   let listBlockIndex = 0;
   const markdown = new Marked({
     gfm: true,
@@ -18,11 +21,12 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
       html({ text }) { return escapeHtml(text); },
       heading({ tokens, depth, text }) {
         const plain = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_~`]/g, '');
-        return `<h${depth} id="${escapeHtml(headingSlug(plain, headingCounts))}">${this.parser.parseInline(tokens)}</h${depth}>`;
+        // Prefixed so a heading such as "Outline" or "Modal" cannot take over an app element with that id.
+        return `<h${depth} id="h-${escapeHtml(headingSlug(plain, headingCounts))}">${this.parser.parseInline(tokens)}</h${depth}>`;
       },
       link({ href, tokens }) {
         const label = this.parser.parseInline(tokens);
-        const note = resolveNoteLink(href, notes, fromNote);
+        const note = resolveNoteLink(href, notes, fromNote, linkIndex());
         if (note) return `<a href="#note=${encodeURIComponent(note.id)}" data-note="${escapeHtml(note.id)}" class="wiki-link">${label}</a>`;
         const safe = safeResource(href);
         if (!safe) return label;
@@ -46,7 +50,7 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
       },
       renderer(token) {
         const [target, alias] = token.target.split('|');
-        const note = resolveNoteLink(target, notes, fromNote);
+        const note = resolveNoteLink(target, notes, fromNote, linkIndex());
         const label = escapeHtml(alias || target);
         return note ? `<a class="wiki-link" href="#note=${encodeURIComponent(note.id)}" data-note="${escapeHtml(note.id)}">${label}</a>` : `<span class="missing-link" title="This note is not in the vault">${label}</span>`;
       },
