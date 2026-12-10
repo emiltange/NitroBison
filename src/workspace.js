@@ -95,6 +95,25 @@ export async function openWorkspace(requestedId) {
   let status = 'Saved on this device';
   let queue = Promise.resolve();
   const cloudBases = new WeakMap();
+  // The last state this device and the cloud agreed on. Without it a sync cannot tell an edit from a conflict or a
+  // deletion from a new note, so it is kept across restarts, but only ever used for the cloud file it came from.
+  // The connectors put that file's id in the revision; a connection without one keeps its base in memory only.
+  const cloudFile = (connection, revision) => {
+    try { const id = JSON.parse(revision).id; return typeof id === 'string' && id ? `${connection.name}:${id}` : null; }
+    catch { return null; }
+  };
+  const cloudBase = async (connection, revision) => {
+    const file = cloudFile(connection, revision);
+    if (!file) return cloudBases.get(connection) || EMPTY_VAULT;
+    const kept = await stored(db, `${key}:cloud-base`);
+    try { return kept?.file === file ? validateSnapshot(kept.snapshot) : EMPTY_VAULT; }
+    catch { return EMPTY_VAULT; }
+  };
+  const rememberCloudBase = async (connection, snapshot, revision) => {
+    cloudBases.set(connection, clone(snapshot));
+    const file = cloudFile(connection, revision);
+    if (file) await writeRecord(db, [[`${key}:cloud-base`, { file, snapshot: clone(snapshot) }]]);
+  };
   let snapshotView;
   let preferencesView;
   const emit = () => listeners.forEach(fn => fn());
@@ -303,22 +322,27 @@ export async function openWorkspace(requestedId) {
     },
     syncCloud(connection) {
       return enqueue(async () => {
+        // There is one cloud vault file per account, so a second workspace would merge its notes into Personal's.
+        if (key !== 'personal') throw new Error(`Cloud sync is only available in “${registry.workspaces.find(item => item.id === 'personal')?.name || DEFAULT_WORKSPACE.name}”. Other workspaces stay on this device.`);
         status = `Syncing ${connection.name}…`; emit();
         try {
           const remote = await connection.load();
-          const base = cloudBases.get(connection) || EMPTY_VAULT;
+          // The stored base is shared by every window on this device, so merge from the stored notes too:
+          // a window that missed another window's synced edit would otherwise upload its older text.
+          await publish({ ...record });
+          const base = await cloudBase(connection, remote?.revision);
           const remoteSnapshot = remote ? validateSnapshot(remote.snapshot) : EMPTY_VAULT;
           const merged = remote ? mergeSnapshots(base, record.snapshot, remoteSnapshot) : clone(record.snapshot);
           await writeRecord(db, [[`${key}:recovery`, clone(record)]]);
           await publish({ ...record, snapshot: merged, dirty: true });
           // A pull-only or failed upload must keep the actual remote state as its merge base.
-          cloudBases.set(connection, clone(remoteSnapshot));
+          await rememberCloudBase(connection, remoteSnapshot, remote?.revision);
           if (connection.readOnly) {
             status = `${connection.name} refreshed · read-only cloud access · local notes retained`; emit();
             return;
           }
-          await connection.save(merged, remote?.revision || null);
-          cloudBases.set(connection, clone(merged));
+          const revision = await connection.save(merged, remote?.revision || null);
+          await rememberCloudBase(connection, merged, revision || remote?.revision);
           status = `${connection.name} synced · saved on this device`; emit();
         } catch (error) { status = `${error.message} Local notes retained.`; emit(); throw error; }
       });

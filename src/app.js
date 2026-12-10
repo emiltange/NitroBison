@@ -1582,9 +1582,9 @@ function settingsDialog(section = 'overview', page = null) {
     $('[name="tenant"]', modal).disabled = !microsoft;
     const entry = storage.find(item => item.id === providerChoice.value);
     $('.settings-heading h3', modal).textContent = entry.label;
-    $('#cloud-state', modal).textContent = `${entry.detail}${entry.folderReferences.length ? ` Folder: ${entry.folderReferences.join(' · ')}` : ''}${readonly() && cloudConnection?.connected ? ' Connected vault is read-only; refresh never uploads.' : ''}`;
+    $('#cloud-state', modal).textContent = `${entry.detail}${entry.folderReferences.length ? ` Folder: ${entry.folderReferences.join(' · ')}` : ''}${readonly() && cloudConnection?.connected ? ' Connected vault is read-only; refresh never uploads.' : ''}${workspace.id === 'personal' ? '' : ` Cloud sync is only available in “${workspace.workspaces.find(item => item.id === 'personal')?.name || 'Personal workspace'}”; this workspace stays on this device.`}`;
     const sameProvider = cloudConnection?.connected && (cloudConnection.name === 'OneDrive' ? 'onedrive' : 'google') === providerChoice.value;
-    $('#sync-cloud', modal).disabled = !sameProvider || !navigator.onLine;
+    $('#sync-cloud', modal).disabled = !sameProvider || !navigator.onLine || workspace.id !== 'personal';
   };
   providerChoice.addEventListener('change', updateProviderSetup);
   updateProviderSetup();

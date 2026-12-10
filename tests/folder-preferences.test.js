@@ -631,3 +631,96 @@ test('imports scanned for one workspace are dropped after switching to another',
   assert.deepEqual(workspace.snapshot.notes, []);
   assert.equal(await workspace.importNotes([imported], [], created.id), 1);
 });
+
+// A cloud vault file that outlives connections, like the real connectors: every sign-in is a new connection object.
+function fakeCloud(file) {
+  const cloud = { snapshot: null, etag: 0, loads: 0 };
+  const revision = () => JSON.stringify({ id: file, etag: String(cloud.etag) });
+  cloud.connect = () => ({
+    name: 'Google Drive',
+    load: async () => { cloud.loads++; return cloud.snapshot ? { snapshot: structuredClone(cloud.snapshot), revision: revision() } : null; },
+    save: async snapshot => { cloud.snapshot = structuredClone(snapshot); cloud.etag++; return revision(); },
+  });
+  return cloud;
+}
+
+test('edits and deletions made after the last sync survive a restart and reconnect', async t => {
+  localWorkspace(t);
+  const cloud = fakeCloud('vault-file-1');
+  let workspace = await openWorkspace();
+  const edited = await workspace.saveNote({ title: 'Edited', folder: 'Work', content: 'v1' });
+  const removed = await workspace.saveNote({ title: 'Removed', folder: 'Work', content: 'gone soon' });
+  await workspace.syncCloud(cloud.connect());
+  await workspace.saveNote({ ...edited, content: 'v2' });
+  await workspace.deleteNote(removed.id);
+  // Restart: the app reopens the vault and signs in again.
+  workspace = await openWorkspace();
+  await workspace.syncCloud(cloud.connect());
+  for (const snapshot of [workspace.snapshot, cloud.snapshot]) {
+    const live = snapshot.notes.filter(note => !note.deleted && note.folder === 'Work');
+    assert.deepEqual(live.map(note => [note.title, note.content]), [['Edited', 'v2']]);
+    assert.equal(snapshot.notes.find(note => note.id === removed.id).deleted, true);
+  }
+});
+
+test('a remembered merge base is never applied to a different cloud vault', async t => {
+  localWorkspace(t);
+  const workspace = await openWorkspace();
+  const kept = await workspace.saveNote({ title: 'Keep me', folder: '', content: 'local' });
+  await workspace.syncCloud(fakeCloud('vault-file-1').connect());
+  // Another account's vault does not contain the note; it must read as new there, not as deleted.
+  const other = fakeCloud('vault-file-2');
+  other.snapshot = { notes: [{ id: 'theirs', title: 'Theirs', folder: '', content: 'remote', updatedAt: 1 }], folders: [] };
+  await workspace.syncCloud(other.connect());
+  const live = workspace.snapshot.notes.filter(note => !note.deleted).map(note => note.id);
+  assert.ok(live.includes(kept.id) && live.includes('theirs'));
+  assert.ok(other.snapshot.notes.some(note => note.id === kept.id && !note.deleted));
+});
+
+test('only the Personal workspace syncs to the cloud', async t => {
+  localWorkspace(t);
+  const workspace = await openWorkspace();
+  await workspace.saveNote({ title: 'Personal note', folder: '', content: 'mine' });
+  const cloud = fakeCloud('vault-file-1');
+  await workspace.syncCloud(cloud.connect());
+  await workspace.createWorkspace('Client X');
+  await workspace.saveNote({ title: 'Client note', folder: '', content: 'theirs' });
+  const loads = cloud.loads;
+  await assert.rejects(workspace.syncCloud(cloud.connect()), /Personal workspace/);
+  assert.equal(cloud.loads, loads);
+  assert.equal(cloud.snapshot.notes.some(note => note.title === 'Client note'), false);
+  assert.ok(cloud.snapshot.notes.some(note => note.title === 'Personal note'));
+  assert.deepEqual(workspace.snapshot.notes.map(note => note.title), ['Client note']);
+});
+
+test('after a restart, edits and deletions made on another device arrive without conflict copies', async t => {
+  localWorkspace(t);
+  const cloud = fakeCloud('vault-file-1');
+  let workspace = await openWorkspace();
+  const edited = await workspace.saveNote({ title: 'Edited', folder: 'Work', content: 'v1' });
+  const removed = await workspace.saveNote({ title: 'Removed', folder: 'Work', content: 'gone soon' });
+  await workspace.syncCloud(cloud.connect());
+  // Another device edits one note and deletes the other.
+  cloud.snapshot.notes = cloud.snapshot.notes.map(note => note.id === edited.id ? { ...note, content: 'v2', updatedAt: note.updatedAt + 1 }
+    : note.id === removed.id ? { ...note, content: '', deleted: true, updatedAt: note.updatedAt + 1 } : note);
+  cloud.etag++;
+  workspace = await openWorkspace();
+  await workspace.syncCloud(cloud.connect());
+  const live = workspace.snapshot.notes.filter(note => !note.deleted && note.folder === 'Work');
+  assert.deepEqual(live.map(note => [note.title, note.content]), [['Edited', 'v2']]);
+});
+
+test('a second window that missed a synced edit does not upload the older text', async t => {
+  localWorkspace(t);
+  const cloud = fakeCloud('vault-file-1');
+  const first = await openWorkspace();
+  const note = await first.saveNote({ title: 'Shared', folder: 'Work', content: 'v1' });
+  await first.syncCloud(cloud.connect());
+  const second = await openWorkspace();
+  await first.saveNote({ ...note, content: 'v2' });
+  await first.syncCloud(cloud.connect());
+  await second.syncCloud(cloud.connect());
+  for (const snapshot of [second.snapshot, cloud.snapshot]) {
+    assert.deepEqual(snapshot.notes.filter(item => !item.deleted && item.folder === 'Work').map(item => [item.title, item.content]), [['Shared', 'v2']]);
+  }
+});
