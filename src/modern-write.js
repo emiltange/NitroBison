@@ -186,6 +186,7 @@ export function mountModernWrite(container, options = {}) {
   let menuState = null;
   const views = new Map();
   const previewTimers = new Set();
+  let building = false;
   const pane = element('div', 'modern-write-pane');
   pane.setAttribute('aria-label', 'Modern write editor');
   const canvas = element('div', 'modern-write-canvas');
@@ -217,6 +218,7 @@ export function mountModernWrite(container, options = {}) {
   }
 
   function autosize(input) {
+    if (building) return; // render() sizes every textarea in one pass at the end
     input.style.height = 'auto';
     input.style.height = `${Math.max(input.scrollHeight, 24)}px`;
   }
@@ -625,6 +627,7 @@ export function mountModernWrite(container, options = {}) {
 
   function render() {
     closeMenu();
+    building = true;
     views.clear();
     canvas.replaceChildren();
     pane.classList.toggle('is-read-only', !!settings.readOnly);
@@ -642,7 +645,12 @@ export function mountModernWrite(container, options = {}) {
       renderBlock(block);
     }
     if (!settings.readOnly) canvas.append(button('+ Add a block', () => { const block = newBlockAfter(blocks.at(-1)); openMenu(block, views.get(block).content.querySelector('textarea')); }, 'modern-write-add'));
-    for (const input of canvas.querySelectorAll('textarea')) autosize(input);
+    building = false;
+    // Sizing each textarea as it was built forced a layout per block (quadratic in a long note): write, read, then write in batches.
+    const inputs = [...canvas.querySelectorAll('textarea')];
+    for (const input of inputs) input.style.height = 'auto';
+    const heights = inputs.map(input => input.scrollHeight);
+    inputs.forEach((input, index) => { input.style.height = `${Math.max(heights[index], 24)}px`; });
   }
 
   function outsidePointer(event) { if (!menu.hidden && !menu.contains(event.target) && event.target !== menuState?.anchor) closeMenu(); }
@@ -668,7 +676,9 @@ export function mountModernWrite(container, options = {}) {
       const body = next.body === undefined ? currentBody : String(next.body ?? '');
       const noteChanged = next.fromNote !== undefined && next.fromNote?.id !== settings.fromNote?.id;
       const readOnlyChanged = next.readOnly !== undefined && !!next.readOnly !== !!settings.readOnly;
-      const contextChanged = (next.notes !== undefined && next.notes !== settings.notes) || (next.fromNote !== undefined && next.fromNote !== settings.fromNote);
+      // The app passes a new array on every render, so compare the notes themselves.
+      const sameNotes = next.notes === undefined || next.notes === settings.notes || (next.notes.length === settings.notes?.length && next.notes.every((note, index) => note === settings.notes[index]));
+      const contextChanged = !sameNotes || (next.fromNote !== undefined && next.fromNote !== settings.fromNote);
       settings = { ...settings, ...next };
       if (body !== currentBody || noteChanged || readOnlyChanged) {
         currentBody = body;
@@ -682,7 +692,8 @@ export function mountModernWrite(container, options = {}) {
             else fillPagePicker(picker);
           }
           const preview = view.content.querySelector('.modern-write-preview');
-          if (preview) {
+          // Only list databases show other notes; diagrams would just flicker.
+          if (preview && block.type === 'list') {
             if (view.content.contains(document.activeElement)) view.refreshPending = true;
             else previewBlock(block, preview);
           }
