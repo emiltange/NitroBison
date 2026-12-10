@@ -181,9 +181,13 @@ async function syncDeviceFolders() {
     deviceFoldersRequested = false;
     const bindings = Object.entries(workspace.folderPreferences).filter(([, preference]) => preference.directorySync).map(([folder, preference]) => ({ folder, directory: preference.directory }));
     renderChrome();
+    const found = [];
     try {
       const results = bindings.length ? await nativeDesktop.syncLinkedFolders(workspace.snapshot, bindings) : [];
-      for (const result of results) deviceFolderResults.set(result.folder, { ...result, directory: bindings.find(binding => binding.folder === result.folder).directory, status: 'connected' });
+      for (const { unowned = [], ...result } of results) {
+        found.push(...unowned);
+        deviceFolderResults.set(result.folder, { ...result, directory: bindings.find(binding => binding.folder === result.folder).directory, status: 'connected' });
+      }
       if (deviceFolderError && $('#error-text').textContent === deviceFolderError) $('#error-banner').hidden = true;
       deviceFolderError = null;
     } catch (error) {
@@ -191,9 +195,20 @@ async function syncDeviceFolders() {
       deviceFolderError = error.message;
       report(error, syncDeviceFolders);
     }
+    if (found.length) await run(() => importLinkedFiles(found));
   } while (deviceFoldersRequested);
   deviceFoldersWriting = false;
   renderChrome();
+}
+
+// Markdown files already in a linked folder become notes; the next folder save adopts the unchanged files.
+async function importLinkedFiles(found) {
+  if (readonly()) return;
+  const existing = notes();
+  const fresh = found.filter(file => !existing.some(note => note.folder === file.folder && note.title.toLocaleLowerCase() === file.title.toLocaleLowerCase()));
+  if (!fresh.length) return;
+  const count = await workspace.importNotes(fresh, []);
+  notice(`${count} Markdown file${count === 1 ? '' : 's'} imported from linked folders.`);
 }
 
 function directoryServiceOptions(service = '') {
@@ -1000,7 +1015,7 @@ async function chooseFolderDirectory(folder = folderFilter) {
 function folderPathDialog(folder) {
   const preference = workspace.folderPreferences[folder] || {};
   const directory = preference.directory;
-  const modal = showDialog('Folder path', folder || 'Unfiled pages', `<p class="fb-body">Linked desktop folders receive Markdown files after local saves. Existing unrelated files are kept; external edits stop a conflicting write. Disabling saving keeps existing files. Nothing is imported automatically.</p><output class="local-path">${html(directory || 'No local folder selected')}</output><p class="fb-notice" id="folder-saving-status" data-folder="${html(folder)}">${html(folderSavingDescription(folder))}</p>${directory ? `<label class="fb-field">Folder service<select id="directory-service">${directoryServiceOptions(preference.directoryService)}</select><span class="fb-meta">Verified desktop-client metadata wins. A manual label is not cloud sign-in.</span></label>` : ''}<div class="form-actions"><button class="fb-btn fb-btn--secondary" id="choose-local-directory">${directory ? 'Change' : 'Choose'} local folder</button>${directory ? `<button class="fb-btn fb-btn--secondary" data-action="folder-saving" data-folder="${html(folder)}">${preference.directorySync ? 'Disable' : 'Enable'} Markdown saving</button><button class="fb-btn fb-btn--secondary" id="open-local-directory">Open folder</button><button class="fb-btn fb-btn--text" id="clear-local-directory">Clear path</button>` : ''}</div>`);
+  const modal = showDialog('Folder path', folder || 'Unfiled pages', `<p class="fb-body">Linked desktop folders receive Markdown files after local saves. Existing unrelated files are kept; external edits stop a conflicting write. Disabling saving keeps existing files. Markdown files already in the folder are imported as pages when saving starts or the app opens.</p><output class="local-path">${html(directory || 'No local folder selected')}</output><p class="fb-notice" id="folder-saving-status" data-folder="${html(folder)}">${html(folderSavingDescription(folder))}</p>${directory ? `<label class="fb-field">Folder service<select id="directory-service">${directoryServiceOptions(preference.directoryService)}</select><span class="fb-meta">Verified desktop-client metadata wins. A manual label is not cloud sign-in.</span></label>` : ''}<div class="form-actions"><button class="fb-btn fb-btn--secondary" id="choose-local-directory">${directory ? 'Change' : 'Choose'} local folder</button>${directory ? `<button class="fb-btn fb-btn--secondary" data-action="folder-saving" data-folder="${html(folder)}">${preference.directorySync ? 'Disable' : 'Enable'} Markdown saving</button><button class="fb-btn fb-btn--secondary" id="open-local-directory">Open folder</button><button class="fb-btn fb-btn--text" id="clear-local-directory">Clear path</button>` : ''}</div>`);
   $('#choose-local-directory', modal).addEventListener('click', async () => { await chooseFolderDirectory(folder); if (modal.open) folderPathDialog(folder); });
   $('#open-local-directory', modal)?.addEventListener('click', () => void run(() => nativeDesktop.openDirectory(directory)));
   $('#clear-local-directory', modal)?.addEventListener('click', () => void run(async () => { await workspace.saveFolderPreferences(folder, { directory: null }); if (modal.open) folderPathDialog(folder); }));

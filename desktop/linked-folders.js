@@ -322,12 +322,14 @@ async function preflight(plan) {
     const before = owned.get(file.relative);
     if (before && before.id !== file.note.id) throw conflict(file.relative);
     const existing = present.get(parentPath(file.relative)) ? await plan.access.inspect(file.relative, 'file') : null;
-    if (existing && !before) throw conflict(file.relative);
-    const current = existing ? await readFile(plan.access, file.relative) : null;
-    if (current && current.hash !== before.hash) throw conflict(file.relative);
     const after = { id: file.note.id, binding: file.binding, relative: file.relative, hash: digest(file.note.content) };
+    // Only a file this module reported for import, still unchanged and matching the note, is adopted.
+    const claimed = !before && plan.state.claims.some(claim => claim.relative === file.relative && claim.hash === after.hash);
+    if (existing && !before && !claimed) throw conflict(file.relative);
+    const current = existing ? await readFile(plan.access, file.relative) : null;
+    if (current && current.hash !== (before || after).hash) throw conflict(file.relative);
     if (!current || current.hash !== after.hash) operations.unshift({ before: current ? before : null, after, content: file.note.content });
-    else if (before.binding !== after.binding) operations.push({ before, after, ownershipOnly: true });
+    else if (!before || before.binding !== after.binding) operations.push({ before, after, ownershipOnly: true });
   }
   return { ordered, operations };
 }
@@ -360,7 +362,9 @@ export async function syncLinkedFolders(value, bindings, userData) {
       const privateRoot = path.join(userData, 'linked-folders', digest(rootKey(binding.directory)));
       await fs.mkdir(privateRoot, { recursive: true, mode: 0o700 });
       const state = await readJSON(path.join(privateRoot, 'state.json')) || { version: 1, directory: binding.directory, identity: binding.access.identity, entries: [] };
-      if (state.version !== 1 || state.directory !== binding.directory || !Array.isArray(state.entries)) throw new Error('Invalid private linked-folder ownership state.');
+      state.claims ||= [];
+      if (state.version !== 1 || state.directory !== binding.directory || !Array.isArray(state.entries) || !Array.isArray(state.claims)
+        || state.claims.some(claim => typeof claim?.relative !== 'string' || !/^[a-f0-9]{64}$/.test(claim.hash))) throw new Error('Invalid private linked-folder ownership state.');
       if (!sameRoot(state.identity, binding.access.identity)) throw new Error('The linked directory was replaced. Its existing files were left untouched; choose a different directory to save safely.');
       state.identity = binding.access.identity;
       const paths = new Set();
@@ -410,8 +414,9 @@ export async function syncLinkedFolders(value, bindings, userData) {
     for (const operation of plan.pending.operations) {
       if (operation.ownershipOnly) {
         const current = await readFile(plan.access, operation.after.relative);
-        if (!current || current.hash !== operation.before.hash) throw conflict(operation.after.relative);
+        if (!current || current.hash !== operation.after.hash) throw conflict(operation.after.relative);
         applyEntry(plan, operation);
+        plan.state.claims = plan.state.claims.filter(claim => claim.relative !== operation.after.relative);
         await saveState(plan);
       } else if (operation.missing) {
         plan.state.entries = plan.state.entries.filter(entry => entry.relative !== operation.before.relative);
@@ -421,7 +426,51 @@ export async function syncLinkedFolders(value, bindings, userData) {
       }
     }
   }
+  for (const binding of resolved) {
+    const key = `${rootKey(binding.directory)}\n${binding.folder}`;
+    if (scanned.has(key)) continue;
+    scanned.add(key);
+    binding.unowned = await unownedFiles(plans.get(binding.directory), binding, destination);
+  }
   // Node's path APIs cannot prevent another process replacing an ancestor between syscalls.
   // Exclusive publication and journaled, hash-checked preimages prevent blind overwrites.
-  return resolved.map(binding => ({ folder: binding.folder, ...binding.info, fileCount: binding.count }));
+  return resolved.map(binding => ({ folder: binding.folder, ...binding.info, fileCount: binding.count, ...(binding.unowned?.length ? { unowned: binding.unowned } : {}) }));
+}
+
+// shortcut: scans each linked folder once per app run, so files added while running appear after a restart.
+const scanned = new Set();
+
+// Markdown files in a linked folder that NitroBison does not own, offered to the app for import.
+async function unownedFiles(plan, binding, destination) {
+  const owned = new Set(plan.state.entries.map(entry => rootKey(entry.relative)));
+  // Two bindings sharing one directory must not both offer the same file.
+  plan.offered ||= new Set();
+  const found = [];
+  const walk = async (relative, depth) => {
+    let entries;
+    try { entries = await fs.readdir(path.join(plan.access.root, relative), { withFileTypes: true }); }
+    catch { return; }
+    for (const entry of entries) {
+      if (found.length >= 2000 || entry.name.startsWith('.')) continue;
+      const child = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory() && depth < 10) await walk(child, depth + 1);
+      if (!entry.isFile() || !entry.name.endsWith('.md') || owned.has(rootKey(child)) || plan.offered.has(rootKey(child))) continue;
+      const folder = [binding.folder, relative].filter(Boolean).join('/');
+      if (destination(folder) !== binding) continue; // Belongs to a deeper binding.
+      try {
+        const file = await readFile(plan.access, child);
+        const content = file.content.toString('utf8');
+        // Skip files whose bytes would not survive the round trip (invalid UTF-8): they could never be adopted.
+        if (!Buffer.from(content, 'utf8').equals(file.content)) continue;
+        const note = validateSnapshot({ notes: [{ id: 'scan', title: entry.name.slice(0, -3), folder, content, updatedAt: 0 }], folders: [] }).notes[0];
+        found.push({ title: note.title, folder, content, relative: child, hash: file.hash });
+        plan.offered.add(rootKey(child));
+      } catch { /* Unreadable, oversized or invalidly named files stay untouched and are not imported. */ }
+    }
+  };
+  await walk('', 0);
+  const fresh = new Set(found.map(file => file.relative));
+  plan.state.claims = [...plan.state.claims.filter(claim => !fresh.has(claim.relative) && !owned.has(rootKey(claim.relative))), ...found.map(({ relative, hash }) => ({ relative, hash }))];
+  await saveState(plan);
+  return found.map(({ title, folder, content }) => ({ title, folder, content }));
 }

@@ -437,3 +437,50 @@ test('transferring a note between active logical bindings sharing a physical roo
   await syncLinkedFolders(snapshot([]), [{ folder: 'Renamed', directory: root }], profile);
   assert.deepEqual(await fs.readdir(root), []);
 });
+
+test('existing Markdown files are offered for import once, then adopted unchanged on the next save', async t => {
+  const { root, profile, bindings } = await fixture(t);
+  await fs.mkdir(path.join(root, 'Sub'));
+  const files = { 'Plain.md': '# LF\n', 'Sub/Windows.md': '# CRLF\r\n', 'Bom.md': '﻿# BOM\n' };
+  for (const [name, content] of Object.entries(files)) await fs.writeFile(path.join(root, name), content);
+  await fs.writeFile(path.join(root, 'Broken.md'), Buffer.from([0xff, 0xfe, 0x41]));
+  await fs.writeFile(path.join(root, 'notes.txt'), 'not markdown');
+  const [first] = await syncLinkedFolders(snapshot(), bindings, profile);
+  const offered = first.unowned.sort((a, b) => a.title.localeCompare(b.title));
+  assert.deepEqual(offered, [
+    { title: 'Bom', folder: 'Work', content: files['Bom.md'] },
+    { title: 'Plain', folder: 'Work', content: files['Plain.md'] },
+    { title: 'Windows', folder: 'Work/Sub', content: files['Sub/Windows.md'] },
+  ]);
+  const imported = [note(), ...offered.map((file, i) => ({ ...file, id: `imported-${i}`, updatedAt: 2 }))];
+  // Claims persist, so adoption also works after an app restart.
+  const restarted = await import(`../desktop/linked-folders.js?restart=${Date.now()}-import`);
+  const [second] = await restarted.syncLinkedFolders(snapshot(imported), bindings, profile);
+  assert.equal(second.unowned, undefined);
+  for (const [name, content] of Object.entries(files)) assert.equal(await fs.readFile(path.join(root, name), 'utf8'), content);
+  // Adopted files are owned now: edits and deletions in NitroBison reach them.
+  await syncLinkedFolders(snapshot([note(), { ...imported[2], content: 'edited' }]), bindings, profile);
+  assert.equal(await fs.readFile(path.join(root, 'Plain.md'), 'utf8'), 'edited');
+  await assert.rejects(fs.stat(path.join(root, 'Bom.md')));
+});
+
+test('a scanned file changed before adoption, or claimed by a deeper binding, is never taken over', async t => {
+  const { root, profile, bindings } = await fixture(t);
+  await fs.mkdir(path.join(root, 'Deep'));
+  await fs.writeFile(path.join(root, 'Mine.md'), 'original');
+  await fs.writeFile(path.join(root, 'Deep/Other.md'), 'deep');
+  const other = path.join(root, '..', 'other');
+  await fs.mkdir(other);
+  const [result] = await syncLinkedFolders(snapshot([]), [...bindings, { folder: 'Work/Deep', directory: other }], profile);
+  assert.deepEqual(result.unowned.map(file => file.title), ['Mine']);
+  await fs.writeFile(path.join(root, 'Mine.md'), 'edited outside');
+  await assert.rejects(syncLinkedFolders(snapshot([note({ id: 'mine', title: 'Mine', content: 'original' })]), bindings, profile), /conflict/i);
+  assert.equal(await fs.readFile(path.join(root, 'Mine.md'), 'utf8'), 'edited outside');
+});
+
+test('two bindings sharing a directory offer each existing file only once', async t => {
+  const { root, profile } = await fixture(t);
+  await fs.writeFile(path.join(root, 'Shared.md'), 'shared');
+  const results = await syncLinkedFolders(snapshot([]), [{ folder: 'A', directory: root }, { folder: 'B', directory: root }], profile);
+  assert.equal(results.flatMap(result => result.unowned || []).length, 1);
+});
