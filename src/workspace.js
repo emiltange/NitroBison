@@ -4,6 +4,11 @@ import { createStarterSnapshot } from './starter.js';
 import { withProperties } from './collections.js';
 
 const clone = value => structuredClone(value);
+// Shared read-only views: a caller that tries to change one fails loudly instead of corrupting what every other reader sees.
+const deepFreeze = value => {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); Object.values(value).forEach(deepFreeze); }
+  return value;
+};
 const timestamp = () => Date.now();
 const preferencesKey = key => `folder-preferences:${key}`;
 const REGISTRY_KEY = 'workspace-registry';
@@ -90,6 +95,8 @@ export async function openWorkspace(requestedId) {
   let status = 'Saved on this device';
   let queue = Promise.resolve();
   const cloudBases = new WeakMap();
+  let snapshotView;
+  let preferencesView;
   const emit = () => listeners.forEach(fn => fn());
   const enqueue = action => {
     const result = queue.then(action);
@@ -137,8 +144,9 @@ export async function openWorkspace(requestedId) {
     get id() { return key; },
     get name() { return registry.workspaces.find(item => item.id === key)?.name || DEFAULT_WORKSPACE.name; },
     get workspaces() { return clone(registry.workspaces); },
-    get snapshot() { return clone(record.snapshot); },
-    get folderPreferences() { return clone(folderPreferences); },
+    // Read on every render: one frozen copy per change instead of a whole-vault clone per read.
+    get snapshot() { return (snapshotView = snapshotView?.of === record.snapshot ? snapshotView : { of: record.snapshot, copy: deepFreeze(clone(record.snapshot)) }).copy; },
+    get folderPreferences() { return (preferencesView = preferencesView?.of === folderPreferences ? preferencesView : { of: folderPreferences, copy: deepFreeze(clone(folderPreferences)) }).copy; },
     get status() { return status; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     async saveFolderPreferences(folder, patch) {

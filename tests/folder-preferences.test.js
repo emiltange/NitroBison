@@ -277,8 +277,10 @@ test('hidden preference toggles leave notes, export, dirty state and cloud paylo
   const storedBefore = structuredClone(device.records.get('personal'));
   await workspace.saveFolderPreferences('Project', { banner, directory: 'Private project label', hidden: true });
   const exposed = workspace.folderPreferences;
-  exposed.Project.directory = 'Mutated clone';
-  exposed.Project.hidden = false;
+  // The exposed view is read-only, so callers cannot change workspace state through it.
+  assert.throws(() => { exposed.Project.directory = 'Mutated view'; }, TypeError);
+  assert.throws(() => { exposed.Project.hidden = false; }, TypeError);
+  assert.throws(() => { workspace.snapshot.notes[0].content = 'Mutated view'; }, TypeError);
   assert.deepEqual(workspace.folderPreferences, { Project: { banner, directory: 'Private project label', hidden: true } });
   assert.equal(isFolderHidden('Project/Child', (await openWorkspace()).folderPreferences), true);
   await workspace.saveFolderPreferences('Project', { hidden: false });
