@@ -473,8 +473,8 @@ export async function importMarkdownFiles(fileList) {
   const entries = [];
   for (const file of Array.from(fileList || [])) {
     const path = file.webkitRelativePath || file.name;
-    portablePath(path);
     if (!/\.md$/i.test(path)) continue;
+    portablePath(path);
     register(path, 'file');
     entries.push({ file, path });
   }

@@ -889,8 +889,10 @@ function renderPreview() {
   }
   $('#outline').innerHTML = extractOutline(note.content).map(heading => `<button class="outline-link" data-heading="${html(heading.id)}" style="--heading-depth:${heading.level - 1}">${html(heading.text)}</button>`).join('') || '<p class="context-empty">Headings give your thoughts a little structure.</p>';
   const edges = buildGraph(notes()).edges;
-  const backlinks = notes().filter(item => item.id !== note.id && edges.some(edge => edge.source === item.id && edge.target === note.id));
-  const outgoing = notes().filter(item => item.id !== note.id && edges.some(edge => edge.source === note.id && edge.target === item.id));
+  const linkingHere = new Set(edges.filter(edge => edge.target === note.id).map(edge => edge.source));
+  const linkedFromHere = new Set(edges.filter(edge => edge.source === note.id).map(edge => edge.target));
+  const backlinks = notes().filter(item => item.id !== note.id && linkingHere.has(item.id));
+  const outgoing = notes().filter(item => item.id !== note.id && linkedFromHere.has(item.id));
   const connectionButton = (item, incoming = false) => `<button class="backlink-note" data-reference-source="${html(incoming ? item.id : note.id)}" data-reference-target="${html(incoming ? note.id : item.id)}" data-reference-open="${html(item.id)}" aria-haspopup="menu">${icon('notes')}<span>${html(item.title)}<small>${html(item.folder || 'Vault root')}</small></span><span>↗</span></button>`;
   $('#connection-count').textContent = `${new Set([...backlinks, ...outgoing].map(item => item.id)).size}`;
   $('#backlink-count').textContent = `${backlinks.length}`;
@@ -1056,7 +1058,8 @@ async function persist(note) {
     return true;
   } catch (error) {
     failedDrafts.add(note.id);
-    report(error, () => persist(drafts.get(note.id) || note));
+    // Retry only what is still unsaved: once a later save went through, the captured note is older than what is stored.
+    report(error, () => { const draft = drafts.get(note.id); if (draft) return persist(draft); $('#error-banner').hidden = true; });
     return false;
   } finally { pending--; renderSaveStatus(); }
 }
