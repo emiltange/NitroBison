@@ -662,7 +662,8 @@ export function mountGraph(container, allNotes, onOpen, options = {}) {
       position.y = clamp(gesture.origin.y + (point.y - gesture.start.y) / camera.zoom, 45, 425);
       position.vx = 0; position.vy = 0;
       paintPositions();
-      settle(true);
+      // With reduced motion settle() runs the whole layout synchronously; do that once on release, not per pointer move.
+      if (!reducedMotion.matches) settle(true);
     } else {
       camera.x = gesture.origin.x + point.x - gesture.start.x;
       camera.y = gesture.origin.y + point.y - gesture.start.y;

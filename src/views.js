@@ -32,11 +32,12 @@ function table(records, statuses, readOnly) {
   return `<div class="collection-scroll" tabindex="0" role="region" aria-label="Task table"><table class="collection-table"><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Folder</th><th scope="col">Schedule</th><th scope="col"><span class="sr-only">Properties</span></th></tr></thead><tbody>${records.map(record => `<tr data-record-id="${html(record.note.id)}" data-tone="${statusTone(record.properties.status)}"><td>${title(record)}${record.tags.length ? `<div class="collection-tags">${tags(record)}</div>` : ''}${error(record)}</td><td>${statusControl(record, statuses, readOnly)}</td><td class="collection-table-folder">${html(record.note.folder || 'Vault root')}</td><td><div class="collection-table-dates">${['start', 'end'].map(key => `<label><span class="sr-only">${key === 'start' ? 'Start' : 'Inclusive end'} date for ${html(record.note.title)}</span><input type="date" min="0001-01-01" max="9999-12-31" data-property="${key}" data-id="${html(record.note.id)}" value="${html(record.properties[key])}" ${readOnly || record.error ? 'disabled' : ''}/></label>`).join('<span aria-hidden="true">→</span>')}</div></td><td>${actions(record)}</td></tr>`).join('') || '<tr><td colspan="5" class="collection-empty">No matching tasks.</td></tr>'}</tbody><tfoot><tr><td colspan="5">${newPage('Not started', readOnly)}</td></tr></tfoot></table></div>`;
 }
 
-function board(records, statuses, customStatuses, readOnly, addingSwimlane) {
+function board(records, statuses, customStatuses, readOnly, addingSwimlane, allRecords) {
   const customSet = new Set(customStatuses);
   return `<div class="collection-board">${statuses.map(status => {
     const matches = records.filter(record => record.properties.status === status);
-    const removable = !readOnly && customSet.has(status) && matches.length === 0;
+    // Empty means no task has this status, not merely that the search hides them all.
+    const removable = !readOnly && customSet.has(status) && !allRecords.some(record => record.properties.status === status);
     return `<section class="collection-column" data-board-status="${html(status)}" data-tone="${statusTone(status)}" aria-label="${html(statusLabel(status))}"><header class="collection-column-heading"><h2 class="collection-status-pill"><span class="collection-status-dot" aria-hidden="true"></span>${html(statusLabel(status))}</h2><span class="collection-column-count" aria-label="${matches.length} tasks">${matches.length}</span>${removable ? `<button type="button" class="collection-swimlane-remove" data-remove-swimlane="${html(status)}" aria-label="Remove ${html(status)} swimlane" title="Remove empty swimlane">×</button>` : ''}</header>${matches.length ? `<div class="collection-column-cards">${matches.map(record => card(record, statuses, readOnly, true)).join('')}</div>` : ''}${newPage(status, readOnly)}</section>`;
   }).join('')}${readOnly ? '' : `<section class="collection-column collection-column--add" aria-label="Add swimlane">${addingSwimlane ? `<form class="collection-swimlane-form"><label class="sr-only" for="new-swimlane-input">Swimlane name</label><input id="new-swimlane-input" name="swimlane" placeholder="Swimlane name (e.g. Blocked)…" maxlength="80" required autocomplete="off"/><div class="collection-swimlane-actions"><button type="submit" class="collection-new">Add</button><button type="button" class="collection-export" data-cancel-swimlane>Cancel</button></div></form>` : `<button type="button" class="collection-add-swimlane" data-add-swimlane><span aria-hidden="true">+</span> Add swimlane</button>`}</section>`}</div>`;
 }
@@ -64,21 +65,29 @@ function timeline(records, date, statuses, readOnly) {
   return dateNavigation(start, end) + `<div class="collection-scroll" tabindex="0" role="region" aria-label="Timeline and Gantt chart"><div class="collection-timeline"><div class="collection-timeline-row"><div class="fb-meta">Task / inclusive dates</div><div class="collection-timeline-days">${days.map(day => `<time datetime="${day}" title="${day}">${day.slice(-2)}</time>`).join('')}</div></div>${rows || '<p class="collection-empty">No tasks scheduled in these 28 days.</p>'}</div></div>` + scheduledExtras(records, start, end, statuses, readOnly);
 }
 
-function gallery(records, notes, statuses, readOnly, preferences) {
+function gallery(records, notes, statuses, readOnly, preferences, banners) {
+  // One lookup per folder, and images get their source after insertion: a shared banner inlined into every card made the markup enormous.
+  const folderBanners = new Map();
+  const bannerFor = folder => {
+    if (!folderBanners.has(folder)) {
+      const preference = preferences[folder] || {};
+      const banner = Object.hasOwn(preference, 'banner') ? preference.banner : folderOverview(notes, folder).banner;
+      folderBanners.set(folder, safeBanner(banner) ? banner : null);
+    }
+    return folderBanners.get(folder);
+  };
   return `<div class="collection-gallery">${records.map(record => {
-    const overview = folderOverview(notes, record.note.folder);
-    const preference = preferences[record.note.folder] || {};
-    const folderBanner = Object.hasOwn(preference, 'banner') ? preference.banner : overview.banner;
-    const artwork = [...record.properties.body.matchAll(/!\[[^\]\n]*\]\((data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2})\)/g)].map(match => match[1]).find(safeBanner);
-    const banner = safeBanner(folderBanner) ? folderBanner : artwork;
+    const folderBanner = bannerFor(record.note.folder);
+    const banner = folderBanner || [...record.properties.body.matchAll(/!\[[^\]\n]*\]\((data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2})\)/g)].map(match => match[1]).find(safeBanner);
     const text = record.properties.body.replace(/```[\s\S]*?```/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/[#*_>`]/g, '').trim().slice(0, 240);
-    return `<article class="collection-gallery-card" data-record-id="${html(record.note.id)}" data-tone="${statusTone(record.properties.status)}"><button type="button" class="collection-gallery-cover" data-note="${html(record.note.id)}" aria-label="Open ${html(record.note.title)}">${banner ? `<img src="${html(banner)}" alt="" loading="lazy"/>` : `<span>${html(text || 'No preview text yet.')}</span>`}</button><div class="collection-gallery-content">${title(record)}${metadata(record)}<div class="collection-card-controls">${statusControl(record, statuses, readOnly)}${actions(record)}</div>${error(record)}</div></article>`;
+    return `<article class="collection-gallery-card" data-record-id="${html(record.note.id)}" data-tone="${statusTone(record.properties.status)}"><button type="button" class="collection-gallery-cover" data-note="${html(record.note.id)}" aria-label="Open ${html(record.note.title)}">${banner ? `<img data-banner="${banners.push(banner) - 1}" alt="" loading="lazy"/>` : `<span>${html(text || 'No preview text yet.')}</span>`}</button><div class="collection-gallery-content">${title(record)}${metadata(record)}<div class="collection-card-controls">${statusControl(record, statuses, readOnly)}${actions(record)}</div>${error(record)}</div></article>`;
   }).join('') || '<p class="collection-empty">No matching tasks.</p>'}</div>`;
 }
 
 export function renderCollections(container, { notes, tag, folder, layout, date, customStatuses = [], readOnly, folderPreferences = {}, navigation = null, isCompactNav = false, onPatch, onPreference, onFolder, onCreateNote, onAddSwimlane, onRemoveSwimlane, onError }) {
   folder ??= null;
   tag ||= '';
+  clearTimeout(container._searchTimer);
   date ||= todayDate();
   if (!NOTE_LAYOUTS.includes(layout)) layout = 'Table';
   const cleanCustom = customStatuses.filter(s => typeof s === 'string' && s.trim() && !NOTE_STATUSES.includes(s));
@@ -102,8 +111,10 @@ export function renderCollections(container, { notes, tag, folder, layout, date,
   const sameLayout = container._prevLayout === layout;
   container._prevRects = sameLayout ? new Map([...container.querySelectorAll('[data-record-id]')].map(element => [element.dataset.recordId, element.getBoundingClientRect()])) : new Map();
   container._prevLayout = layout;
-  const layouts = { Table: () => table(records, statuses, readOnly), Board: () => board(records, statuses, cleanCustom, readOnly, Boolean(container._addingSwimlane)), Timeline: () => timeline(records, date, statuses, readOnly), Gallery: () => gallery(records, notes, statuses, readOnly, folderPreferences) };
+  const banners = [];
+  const layouts = { Table: () => table(records, statuses, readOnly), Board: () => board(records, statuses, cleanCustom, readOnly, Boolean(container._addingSwimlane), allRecords), Timeline: () => timeline(records, date, statuses, readOnly), Gallery: () => gallery(records, notes, statuses, readOnly, folderPreferences, banners) };
   container.innerHTML = `<header class="collection-heading"><div class="collection-heading-title"><h1>${html(folder === null ? 'Workspace tasks' : folder || 'Vault root')}</h1><span class="collection-filter-pill">${html(viewLabels[layout])}</span>${tag ? `<span class="collection-filter-pill">#${html(tag)}</span>` : ''}<span class="collection-count">${records.length} ${records.length === 1 ? 'task' : 'tasks'}</span></div><div class="collection-toolbar-controls"><label class="collection-search">${icon('<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>')}<input type="search" data-view-search value="${html(container._searchQuery || '')}" placeholder="Search tasks" aria-label="Search tasks" autocomplete="off"/></label><label class="collection-sort"><span class="sr-only">Sort tasks</span><select data-view-sort>${[['updated', 'Last edited'], ['title', 'Title'], ['status', 'Status'], ['start', 'Schedule']].map(([value, label]) => `<option value="${value}" ${sortBy === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label><button type="button" class="collection-export" data-action="backup">Export JSON</button><button type="button" class="collection-new" data-new-status="Not started" ${readOnly ? 'disabled' : ''}>${icon('<path d="M12 5v14M5 12h14"/>')}New</button></div></header>${readOnly ? '<p class="permission-notice" role="status">Read-only workspace</p>' : ''}${layouts[layout]()}`;
+  for (const image of container.querySelectorAll('img[data-banner]')) image.src = banners[image.dataset.banner];
   if (navigation) {
     const folders = new Set(['']);
     for (const note of notes.filter(note => !note.deleted)) {
@@ -153,7 +164,9 @@ export function renderCollections(container, { notes, tag, folder, layout, date,
   container.oninput = event => {
     if (!event.target.matches('[data-view-search]')) return;
     container._searchQuery = event.target.value;
-    renderCollections(container, options);
+    // Every row is rebuilt per search, so wait for a pause in typing.
+    clearTimeout(container._searchTimer);
+    container._searchTimer = setTimeout(() => renderCollections(container, options), 150);
   };
   const swimlaneForm = container.querySelector('.collection-swimlane-form');
   if (swimlaneForm) {
