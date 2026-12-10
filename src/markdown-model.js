@@ -11,20 +11,32 @@ function pathParts(path) {
   return parts.join('/');
 }
 
-export function resolveNoteLink(target, notes, fromNote = {}) {
+// Lookup tables for resolveNoteLink. Build once and pass in when resolving many links against the same notes.
+export function noteLinkIndex(notes) {
+  const titles = new Map();
+  const paths = new Map();
+  for (const note of notes) {
+    if (note.deleted) continue;
+    const title = note.title.toLocaleLowerCase();
+    if (titles.has(title)) titles.get(title).push(note); else titles.set(title, [note]);
+    const path = pathParts(`${note.folder || ''}/${note.title}`).toLocaleLowerCase();
+    if (!paths.has(path)) paths.set(path, note);
+  }
+  return { titles, paths };
+}
+
+export function resolveNoteLink(target, notes, fromNote = {}, index = noteLinkIndex(notes)) {
   let value;
   try { value = decodeURIComponent(String(target).split('|')[0].split('#')[0]).trim(); } catch { return null; }
   if (!value || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(value)) return null;
   const relative = value.startsWith('.') || (/\.md$/i.test(value) && !value.startsWith('/'));
   value = value.replace(/\.md$/i, '');
-  const active = notes.filter(note => !note.deleted);
-  const canonical = path => path.toLocaleLowerCase();
   if (!relative && !value.includes('/')) {
-    const matches = active.filter(note => canonical(note.title) === canonical(value));
+    const matches = index.titles.get(value.toLocaleLowerCase()) || [];
     return matches.find(note => (note.folder || '') === (fromNote.folder || '')) || (matches.length === 1 ? matches[0] : null);
   }
   const path = pathParts(relative ? `${fromNote.folder || ''}/${value}` : value);
-  return active.find(note => canonical(pathParts(`${note.folder || ''}/${note.title}`)) === canonical(path)) || null;
+  return index.paths.get(path.toLocaleLowerCase()) || null;
 }
 
 export function safeResource(value, image = false) {

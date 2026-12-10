@@ -1,12 +1,13 @@
-import { escapeHtml, extractNoteTargets, extractTags, resolveNoteLink } from './markdown-model.js';
+import { escapeHtml, extractNoteTargets, extractTags, noteLinkIndex, resolveNoteLink } from './markdown-model.js';
 
 export function buildGraph(notes) {
   const nodes = notes.filter(note => !note.deleted).map(note => ({ id: note.id, title: note.title, folder: note.folder }));
   const edges = [];
+  const index = noteLinkIndex(notes);
   for (const note of notes.filter(note => !note.deleted)) {
     const seen = new Set();
     for (const target of extractNoteTargets(note.content)) {
-      const resolved = resolveNoteLink(target, notes, note);
+      const resolved = resolveNoteLink(target, notes, note, index);
       if (!resolved || seen.has(resolved.id)) continue;
       seen.add(resolved.id);
       edges.push({ source: note.id, target: resolved.id });
